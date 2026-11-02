@@ -1,0 +1,210 @@
+import React, { useState, useEffect } from 'react';
+import { Sidebar } from './components/layout/Sidebar';
+import { TopBar } from './components/layout/TopBar';
+import { CommandPalette } from './components/layout/CommandPalette';
+import { CommandCenter } from './components/command/CommandCenter';
+import { SttTraceModal } from './components/command/SttTraceModal';
+import { AgentNetwork } from './components/agents/AgentNetwork';
+import { TelemetryDashboard } from './components/telemetry/TelemetryDashboard';
+import { TelemetryStream } from './components/telemetry/TelemetryStream';
+import { TaskCenter } from './components/tasks/TaskCenter';
+import { MemoryVault } from './components/memory/MemoryVault';
+import { CouncilBriefings } from './components/council/CouncilBriefings';
+import { PageTransition, ErrorBoundary } from './components/common';
+
+import { useWebSocket } from './hooks/useWebSocket';
+import { useTelemetry } from './hooks/useTelemetry';
+import { useAgents } from './hooks/useAgents';
+import { useTasks } from './hooks/useTasks';
+import { useVoice } from './hooks/useVoice';
+
+export default function App() {
+  // Navigation & Shell State
+  const [activeTab, setActiveTab] = useState('command'); // 'command' | 'agents' | 'telemetry' | 'tasks' | 'memory' | 'council'
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [isLiveStreamOpen, setIsLiveStreamOpen] = useState(false);
+  const [isSttModalOpen, setIsSttModalOpen] = useState(false);
+  const [isCmdPaletteOpen, setIsCmdPaletteOpen] = useState(false);
+
+  // Subscriptions & Data
+  const { telemetryData, events, isConnected } = useWebSocket();
+  const telemetry = useTelemetry(telemetryData);
+  const hasGpu = Boolean(telemetry?.gpu && typeof telemetry.gpu === 'object');
+
+  const {
+    agents,
+    filteredAgents,
+    loading: agentsLoading,
+    selectedDept,
+    setSelectedDept,
+    searchQuery,
+    setSearchQuery,
+    inspectedAgent,
+    setInspectedAgent,
+    refreshAgents
+  } = useAgents();
+
+  const {
+    tasks,
+    filteredTasks,
+    filterStatus,
+    setFilterStatus,
+    createTask,
+    deleteTask,
+    clearAllTasks,
+    refreshTasks
+  } = useTasks();
+
+  const voice = useVoice({
+    hasGpu,
+    onAfterProcess: () => {
+      refreshAgents();
+      refreshTasks();
+    }
+  });
+
+  // Global Keyboard Shortcuts (Ctrl+K, Escape)
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+        e.preventDefault();
+        setIsCmdPaletteOpen(prev => !prev);
+      } else if (e.key === 'Escape') {
+        setIsCmdPaletteOpen(false);
+        setIsSttModalOpen(false);
+        setInspectedAgent(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [setInspectedAgent]);
+
+  return (
+    <div className="app-shell">
+      {/* 1. SIDEBAR NAVIGATION */}
+      <Sidebar 
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        isCollapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed(prev => !prev)}
+        agentCount={agents.length}
+        taskCount={tasks.length}
+      />
+
+      {/* 2. MAIN CONTENT REGION */}
+      <div className="main-content-area">
+        {/* Top Status Bar */}
+        <TopBar 
+          activeTab={activeTab}
+          telemetry={telemetry}
+          connectedAgent={voice.connectedAgent}
+          onOpenAgents={() => setActiveTab('agents')}
+          onOpenSttTrace={() => setIsSttModalOpen(true)}
+          onToggleLiveStream={() => setIsLiveStreamOpen(prev => !prev)}
+          isLiveStreamOpen={isLiveStreamOpen}
+          eventCount={events.length}
+          onOpenCmdPalette={() => setIsCmdPaletteOpen(true)}
+        />
+
+        {/* Dynamic Route Viewport */}
+        <main className="content-viewport">
+          <ErrorBoundary key={activeTab}>
+            <PageTransition key={activeTab}>
+              {activeTab === 'command' && (
+                <CommandCenter 
+                  connectedAgent={voice.connectedAgent}
+                  activeSpeaker={voice.activeSpeaker}
+                  voiceState={voice.voiceState}
+                  pipelineStage={voice.pipelineStage}
+                  liveCaption={voice.liveCaption}
+                  highlightWordIdx={voice.highlightWordIdx}
+                  messages={voice.messages}
+                  toggleListening={voice.toggleListening}
+                  stopSpeaking={voice.stopSpeaking}
+                  handleProcessInput={voice.handleProcessInput}
+                  recommendedAgents={voice.recommendedAgents}
+                  switchAgentHandoff={voice.switchAgentHandoff}
+                  handleResetSession={voice.handleResetSession}
+                  onOpenSttModal={() => setIsSttModalOpen(true)}
+                  agentCount={agents.length}
+                  events={events}
+                  onOpenLiveStream={() => setIsLiveStreamOpen(true)}
+                  isAutoListenActive={voice.isAutoListenActive}
+                  audioLevel={voice.audioLevel}
+                />
+              )}
+
+              {activeTab === 'agents' && (
+                <AgentNetwork 
+                  agents={agents}
+                  filteredAgents={filteredAgents}
+                  loading={agentsLoading}
+                  selectedDept={selectedDept}
+                  onSelectDept={setSelectedDept}
+                  searchQuery={searchQuery}
+                  onChangeSearch={setSearchQuery}
+                  connectedAgent={voice.connectedAgent}
+                  onConnectAgent={(agKey) => {
+                    voice.switchAgentHandoff(agKey);
+                    setActiveTab('command');
+                  }}
+                  inspectedAgent={inspectedAgent}
+                  onInspectAgent={setInspectedAgent}
+                  onCloseInspect={() => setInspectedAgent(null)}
+                />
+              )}
+
+              {activeTab === 'telemetry' && (
+                <TelemetryDashboard telemetry={telemetry} />
+              )}
+
+              {activeTab === 'tasks' && (
+                <TaskCenter 
+                  tasks={tasks}
+                  filteredTasks={filteredTasks}
+                  filterStatus={filterStatus}
+                  onSelectFilter={setFilterStatus}
+                  onCreateTask={createTask}
+                  onDeleteTask={deleteTask}
+                  onClearAllTasks={clearAllTasks}
+                  agents={agents}
+                />
+              )}
+
+              {activeTab === 'memory' && (
+                <MemoryVault />
+              )}
+
+              {activeTab === 'council' && (
+                <CouncilBriefings />
+              )}
+            </PageTransition>
+          </ErrorBoundary>
+        </main>
+      </div>
+
+      {/* 3. SLIDE-OUT ACTIVITY STREAM DRAWER */}
+      <TelemetryStream 
+        isOpen={isLiveStreamOpen}
+        onClose={() => setIsLiveStreamOpen(false)}
+        events={events}
+      />
+
+      {/* 4. STT DIAGNOSTICS TRACE MODAL */}
+      <SttTraceModal 
+        isOpen={isSttModalOpen}
+        onClose={() => setIsSttModalOpen(false)}
+        sttTrace={voice.sttTrace}
+      />
+
+      {/* 5. GLOBAL COMMAND PALETTE */}
+      <CommandPalette 
+        isOpen={isCmdPaletteOpen}
+        onClose={() => setIsCmdPaletteOpen(false)}
+        onNavigate={setActiveTab}
+        agents={agents}
+        onSwitchAgent={voice.switchAgentHandoff}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,3 @@
+SYNAPSE Document Output for PIXEL:
+
+Perform specialized task for pixel

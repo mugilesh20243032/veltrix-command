@@ -1,0 +1,3 @@
+SYNAPSE Document Output for DEV:
+
+Perform specialized task for dev

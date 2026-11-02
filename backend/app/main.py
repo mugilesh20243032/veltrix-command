@@ -1,0 +1,148 @@
+import os
+import logging
+from contextlib import asynccontextmanager
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+from sqlmodel import SQLModel, create_engine, Session
+
+from backend.app.config import settings
+from backend.app.api.routes import (
+    agents_router, tasks_router, events_router, system_router,
+    conversations_router, council_router, reports_router, voice_router, memory_router,
+    search_router, research_router, documents_router, knowledge_router
+)
+from backend.app.telemetry.websocket import telemetry_ws_router
+from backend.app.api.evaluations import evaluations_router
+from backend.app.api.failure_patterns import patterns_router
+from backend.app.api.reflections import reflections_router
+from backend.app.api.proposals import proposals_router
+from backend.app.api.governance import governance_router
+from backend.app.api.implementations import implementations_router
+from backend.app.agents.registry import global_agent_registry
+from backend.app.agents.background_scheduler import global_background_scheduler
+from backend.app.recovery.phoenix_engine import global_atlas_monitor
+from backend.app.events.bus import global_event_bus
+
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger("backend.app")
+
+connect_args = {"check_same_thread": False} if settings.DATABASE_URL.startswith("sqlite") else {}
+engine = create_engine(settings.DATABASE_URL, echo=False, connect_args=connect_args)
+
+def get_db_session():
+    return Session(engine)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logger.info(f"Initializing {settings.PRODUCT_NAME} Backend Services...")
+    
+    SQLModel.metadata.create_all(engine)
+    logger.info("Database tables initialized successfully.")
+    
+    # Initialize P1.8 isolated persistence tables via versioned migrations
+    try:
+        from backend.app.persistence.migrator import run_p18_migrations
+        run_p18_migrations(settings.DATABASE_URL)
+        logger.info("P1.8 persistent trajectory & outbox schema verified.")
+    except Exception as e:
+        logger.warning(f"P1.8 persistence migration deferred: {e}")
+    
+    with Session(engine) as session:
+        global_agent_registry.load_definitions()
+        global_agent_registry.sync_to_db(session)
+        try:
+            from backend.app.agents.hybrid_sync import sync_definitions_to_neo4j, sync_definitions_to_qdrant
+            sync_definitions_to_neo4j(global_agent_registry)
+            sync_definitions_to_qdrant(global_agent_registry)
+        except Exception as e:
+            logger.warning(f"Hybrid Graph/RAG synchronization deferred: {e}")
+    logger.info("Declarative 38-Agent definitions synchronized with database, Neo4j Graph & Qdrant RAG.")
+
+    global_event_bus.subscribe("*", global_atlas_monitor.on_event)
+    logger.info("Atlas Operations Monitor subscribed to central EventBus.")
+
+    # Start 24/7 Autonomous Background Agent Scheduler Loop
+    await global_background_scheduler.start(get_db_session)
+    logger.info("24/7 Autonomous Background Agent Loop initialized.")
+
+    # Initialize Edge-TTS Neural Voice Service
+    try:
+        from backend.app.voice.tts_service import global_tts_service
+        logger.info("🎙️ Edge-TTS Neural Voice Engine ready with dynamic emotion prosody.")
+    except Exception as tts_err:
+        logger.warning(f"Edge-TTS voice service notice: {tts_err}")
+
+    yield
+
+    await global_background_scheduler.stop()
+    try:
+        from backend.app.persistence.service import global_trajectory_persistence
+        global_trajectory_persistence.flush(timeout=5.0)
+        logger.info("P1.8 persistence queue cleanly flushed on shutdown.")
+    except Exception as e:
+        logger.warning(f"Persistence flush on shutdown notice: {e}")
+    logger.info(f"Shutting down {settings.PRODUCT_NAME} Backend Services...")
+
+app = FastAPI(
+    title=settings.PRODUCT_NAME,
+    description=settings.PRODUCT_TAGLINE,
+    version=settings.VERSION,
+    lifespan=lifespan
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Mount API Routers
+app.include_router(system_router, prefix=settings.API_PREFIX)
+app.include_router(agents_router, prefix=settings.API_PREFIX)
+app.include_router(tasks_router, prefix=settings.API_PREFIX)
+app.include_router(events_router, prefix=settings.API_PREFIX)
+app.include_router(conversations_router, prefix=settings.API_PREFIX)
+app.include_router(council_router, prefix=settings.API_PREFIX)
+app.include_router(reports_router, prefix=settings.API_PREFIX)
+app.include_router(voice_router, prefix=settings.API_PREFIX)
+app.include_router(memory_router, prefix=settings.API_PREFIX)
+app.include_router(search_router, prefix=settings.API_PREFIX)
+app.include_router(research_router, prefix=settings.API_PREFIX)
+app.include_router(documents_router, prefix=settings.API_PREFIX)
+app.include_router(knowledge_router, prefix=settings.API_PREFIX)
+app.include_router(evaluations_router, prefix=settings.API_PREFIX)
+app.include_router(patterns_router, prefix=settings.API_PREFIX)
+app.include_router(reflections_router, prefix=settings.API_PREFIX)
+app.include_router(proposals_router, prefix=settings.API_PREFIX)
+app.include_router(governance_router, prefix=settings.API_PREFIX)
+app.include_router(implementations_router, prefix=settings.API_PREFIX)
+app.include_router(telemetry_ws_router)
+
+# Mount React Command Console SPA
+frontend_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "frontend"))
+if os.path.exists(frontend_dir):
+    app.mount("/console", StaticFiles(directory=frontend_dir, html=True), name="console")
+
+@app.get("/")
+def root():
+    if os.path.exists(frontend_dir):
+        return FileResponse(os.path.join(frontend_dir, "index.html"))
+    return {
+        "title": settings.PRODUCT_NAME,
+        "product": settings.PRODUCT_DISPLAY_NAME,
+        "tagline": settings.PRODUCT_TAGLINE,
+        "version": settings.VERSION,
+        "status": "OPERATIONAL",
+        "docs_url": "/docs"
+    }
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("backend.app.main:app", host="0.0.0.0", port=8000, reload=True)

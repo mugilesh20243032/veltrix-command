@@ -1,0 +1,852 @@
+/* ==========================================================================
+   VELTRIX Agent Network & Specialist Registry Styles
+   ========================================================================== */
+
+.agent-network-container {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  width: 100%;
+}
+
+.agent-network-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.network-header-text {
+  flex: 1;
+  min-width: 320px;
+}
+
+.agent-network-title-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.section-main-title {
+  font-size: 1.45rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.section-main-desc {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  margin-top: 4px;
+  max-width: 620px;
+}
+
+.network-status-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  color: var(--color-success);
+  font-size: 0.72rem;
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.network-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-success);
+  box-shadow: 0 0 6px var(--color-success);
+  animation: agentHeartbeat 2.2s infinite ease-in-out;
+}
+
+/* ==========================================================================
+   Subtle Network Constellation Topology
+   ========================================================================== */
+.agent-constellation-container {
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 12px 18px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 380px;
+}
+
+.constellation-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.constellation-title {
+  font-size: 0.65rem;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--brand-primary);
+}
+
+.constellation-sub {
+  font-size: 0.65rem;
+  color: var(--text-muted);
+}
+
+.constellation-canvas-wrapper {
+  width: 100%;
+  max-width: 480px;
+  height: 85px;
+}
+
+.constellation-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.constellation-link {
+  opacity: 0.45;
+}
+
+.node-pulse-circle {
+  transition: all 0.2s ease;
+}
+
+.constellation-node-group:hover .node-pulse-circle {
+  r: 16;
+  stroke: var(--brand-hover);
+  fill: rgba(245, 158, 11, 0.3);
+}
+
+.node-label-text {
+  transition: fill 0.2s ease;
+}
+
+.constellation-node-group:hover .node-label-text {
+  fill: var(--brand-hover);
+}
+
+/* ==========================================================================
+   Toolbar & Filters
+   ========================================================================== */
+.agent-network-header {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.agent-network-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.toolbar-controls-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.showing-agents-count {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.showing-agents-count strong {
+  color: var(--text-primary);
+}
+
+.view-mode-toggle-group {
+  display: flex;
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 2px;
+}
+
+.view-toggle-btn {
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.view-toggle-btn:hover {
+  color: var(--text-primary);
+}
+
+.view-toggle-btn.active {
+  background: var(--surface-elevated);
+  color: var(--brand-primary);
+  font-weight: 700;
+}
+
+/* Department Filter Pills */
+.department-filter-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dept-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--radius-full);
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 500;
+  transition: all 0.15s ease;
+  user-select: none;
+  cursor: pointer;
+}
+
+.dept-pill:hover {
+  background: var(--surface-2);
+  border-color: var(--border-active);
+  color: var(--text-primary);
+}
+
+.dept-pill.active {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
+  font-weight: 600;
+}
+
+.dept-count-badge {
+  font-size: 0.68rem;
+  font-family: var(--font-mono);
+  padding: 1px 5px;
+  border-radius: var(--radius-full);
+  background: var(--surface-elevated);
+  color: var(--text-muted);
+}
+
+.dept-pill.active .dept-count-badge {
+  background: rgba(245, 158, 11, 0.25);
+  color: var(--brand-primary);
+  font-weight: 700;
+}
+
+/* ==========================================================================
+   Agent Cards Grid (Responsive Full-Width 3-4 Columns)
+   ========================================================================== */
+.agent-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(285px, 1fr));
+  gap: 18px;
+  width: 100%;
+}
+
+.agent-roster-card {
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+}
+
+.agent-roster-card:hover {
+  border-color: rgba(245, 158, 11, 0.45);
+  transform: translateY(-3px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5), 0 0 16px rgba(245, 158, 11, 0.12);
+}
+
+.agent-roster-card.connected-active {
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 20px rgba(245, 158, 11, 0.25);
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.06) 0%, var(--surface-1) 100%);
+}
+
+.agent-card-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.agent-avatar-circle {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border-radius: var(--radius-md);
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 1.15rem;
+  color: var(--brand-primary);
+  flex-shrink: 0;
+  transition: all 0.2s ease;
+}
+
+.agent-roster-card:hover .agent-avatar-circle {
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.35);
+}
+
+.avatar-energy-ring {
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  right: -3px;
+  bottom: -3px;
+  border-radius: calc(var(--radius-md) + 2px);
+  border: 1px dashed transparent;
+  pointer-events: none;
+  transition: border-color 0.2s ease;
+}
+
+.agent-roster-card:hover .avatar-energy-ring {
+  border-color: rgba(245, 158, 11, 0.4);
+}
+
+.agent-card-info {
+  flex: 1;
+  overflow: hidden;
+}
+
+.agent-card-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.agent-card-name {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agent-autonomy-badge {
+  font-size: 0.65rem;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  background: rgba(139, 92, 246, 0.18);
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  color: var(--brand-secondary);
+}
+
+.agent-card-dept {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.agent-online-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.68rem;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--color-success);
+}
+
+.online-heartbeat-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--color-success);
+  box-shadow: 0 0 6px var(--color-success);
+  animation: agentHeartbeat 2.4s infinite ease-in-out;
+}
+
+.online-heartbeat-dot.connected {
+  background-color: var(--brand-primary);
+  box-shadow: 0 0 8px var(--brand-primary);
+}
+
+.agent-card-role {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 38px;
+}
+
+.agent-capabilities-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.agent-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.talk-btn {
+  flex: 1;
+  padding: 7px 12px;
+  border-radius: var(--radius-md);
+  background: var(--brand-primary);
+  color: #070A0F;
+  font-size: 0.78rem;
+  font-weight: 700;
+  border: none;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-align: center;
+}
+
+.talk-btn:hover {
+  background: var(--brand-hover);
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.45);
+}
+
+.talk-btn:active {
+  transform: scale(0.97);
+}
+
+.inspect-btn {
+  padding: 7px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.inspect-btn:hover {
+  border-color: var(--border-active);
+  color: var(--text-primary);
+}
+
+/* List View Alternative */
+.agent-cards-list-view {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.agent-roster-list-item {
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  transition: all 0.15s ease;
+  cursor: pointer;
+}
+
+.agent-roster-list-item:hover {
+  border-color: rgba(245, 158, 11, 0.4);
+  background: var(--surface-2);
+}
+
+.agent-roster-list-item.connected-active {
+  border-color: var(--brand-primary);
+}
+
+.agent-list-meta {
+  width: 200px;
+  flex-shrink: 0;
+}
+
+.agent-list-role {
+  flex: 1;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agent-list-actions {
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   Compact Neural Topology Banner (Header Quick-Action)
+   ========================================================================== */
+.compact-topology-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 10px 18px;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.08) 0%, rgba(20, 24, 33, 0.95) 100%);
+  border: 1px solid rgba(245, 158, 11, 0.25);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  min-width: 320px;
+}
+
+.compact-topology-banner:hover {
+  border-color: rgba(245, 158, 11, 0.5);
+  box-shadow: 0 6px 24px rgba(245, 158, 11, 0.15);
+  transform: translateY(-1px);
+}
+
+.compact-topology-banner.active-mode {
+  border-color: var(--brand-primary);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(17, 24, 39, 0.98) 100%);
+}
+
+.compact-topology-left {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.topology-badge-tag {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--brand-primary);
+}
+
+.topology-pulse-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--brand-primary);
+  box-shadow: 0 0 8px var(--brand-primary);
+  animation: agentHeartbeat 1.8s infinite ease-in-out;
+}
+
+.topology-sub-label {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+}
+
+.topology-view-pill-btn {
+  background: rgba(245, 158, 11, 0.15);
+  color: var(--brand-primary);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  padding: 6px 14px;
+  border-radius: var(--radius-full);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.topology-view-pill-btn:hover {
+  background: var(--brand-primary);
+  color: #0c0f14;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.4);
+}
+
+/* ==========================================================================
+   Full-Scale Interactive Neural Topology View
+   ========================================================================== */
+.neural-topology-fullview {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  animation: fadeIn 0.3s ease;
+}
+
+.topology-view-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 12px 18px;
+}
+
+.topology-stats-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.topology-stat-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  padding: 5px 12px;
+  border-radius: var(--radius-full);
+  font-size: 0.76rem;
+}
+
+.stat-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.stat-dot.pulse {
+  background: #10B981;
+  box-shadow: 0 0 6px #10B981;
+  animation: agentHeartbeat 2s infinite ease-in-out;
+}
+
+.stat-dot.gold {
+  background: var(--brand-primary);
+  box-shadow: 0 0 6px var(--brand-primary);
+}
+
+.stat-dot.violet {
+  background: #8B5CF6;
+  box-shadow: 0 0 6px #8B5CF6;
+}
+
+.stat-lbl {
+  color: var(--text-muted);
+}
+
+.stat-val {
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.topology-legend-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.legend-item:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.22);
+  transform: translateY(-1px);
+}
+
+.legend-item.active {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: var(--text-primary);
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.15);
+}
+
+.legend-chip {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.legend-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* Canvas Viewport */
+.topology-canvas-viewport {
+  position: relative;
+  width: 100%;
+  min-height: 660px;
+  height: 74vh;
+  max-height: 860px;
+  background: radial-gradient(circle at center, #131922 0%, #090c10 80%);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.6), 0 8px 30px rgba(0, 0, 0, 0.4);
+}
+
+.topology-full-svg {
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  display: block;
+}
+
+.topology-specialist-node {
+  transition: transform 0.15s ease, filter 0.2s ease;
+}
+
+.topology-specialist-node:hover {
+  filter: drop-shadow(0 0 12px currentColor);
+}
+
+.topology-specialist-node:hover circle:first-of-type {
+  r: 17px;
+  stroke-width: 2.8px;
+}
+
+.topology-specialist-node:hover .topology-node-text {
+  fill: #FFFFFF;
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.topology-specialist-node:hover .topology-role-text {
+  fill: var(--brand-primary);
+  font-weight: 600;
+}
+
+/* Floating Inspector Card inside Topology */
+.topology-inspector-card {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  width: 320px;
+  background: rgba(16, 22, 29, 0.94);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  z-index: 10;
+  animation: slideInRight 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.inspector-card-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  position: relative;
+}
+
+.inspector-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(139, 92, 246, 0.2));
+  border: 1px solid var(--brand-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  color: var(--brand-primary);
+  font-size: 1.1rem;
+  flex-shrink: 0;
+}
+
+.inspector-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.inspector-name {
+  font-weight: 800;
+  font-size: 1.05rem;
+  color: var(--text-primary);
+}
+
+.inspector-dept-badge {
+  font-size: 0.68rem;
+  padding: 2px 7px;
+  background: var(--surface-3);
+  border-radius: var(--radius-sm);
+  color: var(--brand-primary);
+  font-weight: 600;
+}
+
+.inspector-role {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.inspector-close-btn {
+  margin-left: auto;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 1rem;
+  padding: 4px;
+  line-height: 1;
+}
+
+.inspector-close-btn:hover {
+  color: var(--text-primary);
+}
+
+.inspector-capabilities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.inspector-actions-row {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}

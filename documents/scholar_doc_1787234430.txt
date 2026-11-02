@@ -1,0 +1,3 @@
+SYNAPSE Document Output for SCHOLAR:
+
+Test task for scholar

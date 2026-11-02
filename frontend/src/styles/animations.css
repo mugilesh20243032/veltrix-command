@@ -1,0 +1,211 @@
+/* ==========================================================================
+   VELTRIX PURPOSEFUL LIVE SYSTEM ANIMATIONS
+   Communicating active computation, data flow, telemetry, and neural presence.
+   ========================================================================== */
+
+/* 1. Living Maya AI Core Animations */
+@keyframes corePulseBreathe {
+  0%, 100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 16px rgba(245, 158, 11, 0.25));
+  }
+  50% {
+    transform: scale(1.035);
+    filter: drop-shadow(0 0 32px rgba(245, 158, 11, 0.45));
+  }
+}
+
+@keyframes neuralRingClockwise {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes neuralRingCounter {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes orbParticleOrbit {
+  0% {
+    transform: rotate(0deg) translateX(58px) rotate(0deg);
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 0.9;
+    transform: rotate(180deg) translateX(62px) rotate(-180deg);
+  }
+  100% {
+    transform: rotate(360deg) translateX(58px) rotate(-360deg);
+    opacity: 0.3;
+  }
+}
+
+@keyframes orbParticleOrbitReverse {
+  0% {
+    transform: rotate(360deg) translateX(48px) rotate(-360deg);
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 0.85;
+    transform: rotate(180deg) translateX(52px) rotate(-180deg);
+  }
+  100% {
+    transform: rotate(0deg) translateX(48px) rotate(0deg);
+    opacity: 0.4;
+  }
+}
+
+@keyframes radialRippleOut {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+/* 2. Execution Pipeline Data Flow Animations */
+@keyframes pipelineFlowDown {
+  0% {
+    background-position: 0% 0%;
+  }
+  100% {
+    background-position: 0% 200%;
+  }
+}
+
+@keyframes nodeEnergyPulse {
+  0%, 100% {
+    box-shadow: 0 0 10px rgba(245, 158, 11, 0.4), inset 0 0 6px rgba(245, 158, 11, 0.3);
+  }
+  50% {
+    box-shadow: 0 0 22px rgba(245, 158, 11, 0.8), inset 0 0 12px rgba(245, 158, 11, 0.6);
+  }
+}
+
+/* 3. Command Console Scanning & Input Line */
+@keyframes commandScanLine {
+  0% {
+    left: -30%;
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.8;
+  }
+  70% {
+    opacity: 0.8;
+  }
+  100% {
+    left: 110%;
+    opacity: 0;
+  }
+}
+
+/* 4. Live Agent Heartbeat Pulse */
+@keyframes agentHeartbeat {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.5);
+  }
+  50% {
+    transform: scale(1.15);
+    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0);
+  }
+}
+
+@keyframes amberPing {
+  0% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.6);
+  }
+  70% {
+    transform: scale(1);
+    box-shadow: 0 0 0 6px rgba(245, 158, 11, 0);
+  }
+  100% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0);
+  }
+}
+
+/* 5. Telemetry Live Pulse & Sparkline Flow */
+@keyframes telemetryStreamUndulate {
+  0%, 100% {
+    opacity: 0.85;
+  }
+  50% {
+    opacity: 1;
+    filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.4));
+  }
+}
+
+@keyframes gaugeHighlightRotate {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+/* 6. Page Entry Transition (Fast 180ms - 220ms) */
+@keyframes pageSlideFade {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes eventSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* 7. Constellation Node Drift */
+@keyframes constellationDriftA {
+  0%, 100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(3px, -4px);
+  }
+}
+
+@keyframes constellationDriftB {
+  0%, 100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(-4px, 3px);
+  }
+}
+
+/* 8. Accessibility: prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

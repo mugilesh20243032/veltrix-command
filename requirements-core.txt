@@ -1,0 +1,46 @@
+# Core runtime: CPU-only, no CUDA / torch / browser automation.
+# Used by CI and by the free-tier demo backend. The full GPU stack stays in requirements.txt
+# (the Docker image installs that file; it has no `-r` includes on purpose).
+
+# Web / API
+fastapi>=0.110.0
+uvicorn[standard]>=0.28.0
+python-multipart>=0.0.9
+httpx>=0.27.0
+requests
+aiohttp
+python-dotenv
+
+# Data
+sqlmodel>=0.0.16
+sqlalchemy>=2.0,<2.1  # 2.1 switches the default postgresql:// driver to psycopg v3
+alembic>=1.13
+psycopg2-binary>=2.9.9
+redis>=5.0.0
+pydantic>=2.6.0
+pydantic-settings>=2.2.0
+pyyaml>=6.0.1
+
+# Agents / LLM
+langgraph
+langchain-core
+langchain-community
+qdrant-client
+neo4j>=5.18.0
+
+# Utilities
+loguru>=0.7
+pypdf>=4.0
+psutil>=5.9.8
+pynvml>=11.5.0
+numpy
+beautifulsoup4
+markdown
+fpdf2
+python-docx
+python-pptx
+
+# Voice (CPU-capable; CUDA comes from the container image, not from pip)
+faster-whisper
+soundfile
+edge-tts>=7.3.1  # 7.2.8 gets HTTP 403 from the Microsoft endpoint

@@ -1,0 +1,34 @@
+version: '3.8'
+
+services:
+  # LiteLLM Proxy Gateway
+  litellm:
+    image: ghcr.io/berriai/litellm:main-latest
+    container_name: ai_org_litellm
+    restart: always
+    ports:
+      - "4000:4000"
+    environment:
+      - LITELLM_MASTER_KEY=sk-litellm-master-key
+    volumes:
+      - ./infrastructure/litellm/config.yaml:/app/config.yaml
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+
+  # SGLang High-Performance CUDA Inference Engine
+  sglang:
+    image: lmsysorg/sglang:v0.1.0-cu121
+    container_name: ai_org_sglang
+    restart: always
+    ports:
+      - "30000:30000"
+    volumes:
+      - ./models:/models
+    ipc: host
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu, compute, utility]
+    command: python3 -m sglang.launch_server --model-path /models/Qwen2.5-7B-Instruct --host 0.0.0.0 --port 30000
