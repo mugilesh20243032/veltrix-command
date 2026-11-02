@@ -1,5 +1,6 @@
 import os
 import sys
+import logging
 from logging.config import fileConfig
 
 from sqlalchemy import engine_from_config, pool
@@ -16,8 +17,10 @@ from backend.app.models.entities_p18 import p18_metadata
 config = context.config
 
 # Interpret the config file for Python logging
-if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+# Only configure logging when run from the alembic CLI. When the app runs migrations at startup the root
+# logger is already configured; alembic.ini would reset it to WARNING and silence the app's INFO logs.
+if config.config_file_name is not None and not logging.getLogger().handlers:
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = p18_metadata
 

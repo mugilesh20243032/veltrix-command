@@ -57,7 +57,10 @@ def get_embedding_provider() -> Optional[EmbeddingProvider]:
     _provider_checked = True
     try:
         import fastembed  # noqa: F401
-        _provider = FastEmbedProvider()
+        import os
+        from backend.app.config import settings
+        # Persist the model on the mounted models volume; fastembed's default is a temp dir.
+        _provider = FastEmbedProvider(cache_dir=os.path.join(settings.MODELS_DIR, "fastembed"))
     except Exception as exc:  # ImportError or broken install
         logger.warning("Embeddings unavailable (%s). Memory search will fall back to recency.", exc)
         _provider = None
