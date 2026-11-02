@@ -2,7 +2,9 @@ import re
 import time
 import logging
 from typing import Dict, Any, Optional
-import edge_tts
+import asyncio
+from backend.app.config import settings
+from backend.app.voice.voice_roster import get_agent_voice
 
 logger = logging.getLogger(__name__)
 
@@ -125,6 +127,8 @@ class TTSService:
     """
     def __init__(self):
         self.device = "cloud/edge"
+        self._warned_unimplemented = False
+        self._kokoro_failure_logged = False
         logger.info("⚡ [EDGE-TTS] Microsoft Edge-TTS service initialized with dynamic emotional prosody.")
 
     async def synthesize_speech_audio(self, text: str, agent_key: str = "maya", emotion: Optional[str] = None) -> Optional[bytes]:
@@ -139,6 +143,21 @@ class TTSService:
         clean_text = re.sub(r"\[emotion:\s*[^\]]+\]", "", text, flags=re.IGNORECASE).strip()
         if not clean_text:
             return None
+
+        engine = (settings.TTS_ENGINE or "edge").lower()
+        if engine in ("browser", "webspeech"):
+            return None  # no server audio: the frontend speaks with the browser's speechSynthesis (free, zero cost)
+        if engine == "kokoro":
+            audio = await self._synthesize_kokoro(clean_text, agent_key, emotion)
+            if audio:
+                return audio
+            # Kokoro unavailable: fall through to Edge-TTS rather than leaving the agent silent.
+        elif engine == "piper" and not self._warned_unimplemented:
+            self._warned_unimplemented = True
+            logger.warning("TTS_ENGINE=piper is not implemented; using Edge-TTS. "
+                           "Use TTS_ENGINE=kokoro (open source) or browser.")
+
+        import edge_tts  # imported lazily: optional dependency
 
         agent_key_clean = str(agent_key).lower().strip()
         agent_meta = AGENT_EDGE_VOICES.get(agent_key_clean, {})
@@ -181,6 +200,34 @@ class TTSService:
             logger.error(f"❌ [EDGE-TTS] Generation error for '{agent_key_clean}': {e}")
             return None
 
+    @staticmethod
+    def _speed_from_rate(rate: str) -> float:
+        """Edge-style '+6%' / '-8%' rate string -> speed multiplier (Kokoro has no pitch control)."""
+        try:
+            return 1.0 + float(rate.strip().rstrip("%")) / 100.0
+        except (ValueError, AttributeError):
+            return 1.0
+
+    async def _synthesize_kokoro(self, text: str, agent_key: str, emotion: Optional[str]) -> Optional[bytes]:
+        from backend.app.voice.kokoro_engine import global_kokoro_engine
+
+        voice = get_agent_voice(agent_key)
+        emotion_key = str(emotion).lower().strip() if emotion else "neutral"
+        prosody = EMOTION_PROSODY_CONFIG.get(emotion_key, EMOTION_PROSODY_CONFIG["neutral"])
+        speed = voice.speed * self._speed_from_rate(prosody["rate"])
+        start_t = time.perf_counter()
+        try:
+            audio = await asyncio.to_thread(global_kokoro_engine.synthesize, text, voice.voice, speed)
+        except Exception as exc:
+            if not self._kokoro_failure_logged:
+                self._kokoro_failure_logged = True
+                logger.warning("Kokoro TTS failed (%s); falling back to Edge-TTS.", exc)
+            return None
+        logger.info("🎙️ [KOKORO] %s | voice=%s speed=%.2f emotion=%s | %d bytes in %.0fms (%s)",
+                    agent_key, voice.voice, speed, emotion_key, len(audio),
+                    (time.perf_counter() - start_t) * 1000, global_kokoro_engine.device)
+        return audio
+
     async def synthesize_speech_wav(self, text: str, agent_key: str = "maya", emotion: Optional[str] = None) -> Optional[bytes]:
         """Backwards compatibility alias for synthesize_speech_audio."""
         return await self.synthesize_speech_audio(text, agent_key=agent_key, emotion=emotion)
@@ -191,9 +238,9 @@ class TTSService:
             "status": "success",
             "text": text,
             "agent_key": agent_key,
-            "engine": "edge-tts",
+            "engine": (settings.TTS_ENGINE or "edge").lower(),
             "device": self.device,
-            "audio_format": "mp3"
+            "audio_format": "wav" if (settings.TTS_ENGINE or "").lower() == "kokoro" else "mp3"
         }
 
 global_tts_service = TTSService()

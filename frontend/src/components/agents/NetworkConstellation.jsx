@@ -3,11 +3,11 @@ import React from 'react';
 const NODES = [
   { id: 'maya', name: 'Maya', role: 'Orchestrator', x: 260, y: 35, primary: true },
   { id: 'byte', name: 'Byte', role: 'Hardware VRAM', x: 120, y: 75 },
-  { id: 'dev', name: 'Dev', role: 'Engineering', x: 400, y: 75 },
+  { id: 'dev', name: 'Devon', role: 'Engineering', x: 400, y: 75 },
   { id: 'aria', name: 'Aria', role: 'Research AI', x: 60, y: 25 },
   { id: 'warren', name: 'Warren', role: 'Economics', x: 460, y: 25 },
   { id: 'atlas', name: 'Atlas', role: 'Infrastructure', x: 200, y: 95 },
-  { id: 'echo', name: 'Echo', role: 'Speech Synthesis', x: 320, y: 95 }
+  { id: 'echo', name: 'Ethan', role: 'Speech Synthesis', x: 320, y: 95 }
 ];
 
 const LINKS = [

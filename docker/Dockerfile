@@ -38,6 +38,13 @@ RUN pip install --no-cache-dir --upgrade pip && \
 # Install Playwright browsers
 RUN playwright install --with-deps chromium
 
+# Kokoro TTS: espeak-ng handles words the dictionary lacks; the spaCy model is needed by misaki.
+# Kept in its own late layer so the large torch/pip layers above stay cached.
+RUN apt-get update && apt-get install -y --no-install-recommends espeak-ng     && rm -rf /var/lib/apt/lists/*     && python -m spacy download en_core_web_sm
+
+# Hugging Face model cache lives on the mounted /models volume so it survives container recreation
+ENV HF_HOME=/models/hf
+
 # Create persistent directory mounts
 RUN mkdir -p /models /workspace /downloads /documents
 

@@ -38,6 +38,8 @@ class LocalGPUProvider(BaseLLMProvider):
         self.base_url = base_url or os.getenv("LLM_BASE_URL", "http://localhost:8080/v1")
         self.model = model or os.getenv("LLM_MODEL", "local-model")
         self.client = httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=1.0))
+        self.fallback_count = 0
+        self.last_completion_source = "none"  # "llm" | "fallback" | "none"
 
     def analyze_topic_agents(self, prompt: str) -> List[Dict[str, Any]]:
         """
@@ -140,11 +142,12 @@ class LocalGPUProvider(BaseLLMProvider):
             response = await self.client.post(url, json=payload)
             if response.status_code == 200:
                 data = response.json()
+                self.last_completion_source = "llm"
                 return data["choices"][0]["message"]["content"]
             else:
-                return self._fallback_completion(prompt, system_prompt)
-        except Exception:
-            return self._fallback_completion(prompt, system_prompt)
+                return self._record_fallback(prompt, system_prompt, f"HTTP {response.status_code}")
+        except Exception as exc:
+            return self._record_fallback(prompt, system_prompt, repr(exc))
 
     async def generate_stream(self, prompt: str, system_prompt: str = "", temperature: float = 0.3, max_tokens: int = 1024) -> AsyncGenerator[str, None]:
         messages = []
@@ -172,15 +175,24 @@ class LocalGPUProvider(BaseLLMProvider):
                             if content:
                                 yield content
                 else:
-                    full_res = self._fallback_completion(prompt, system_prompt)
+                    full_res = self._record_fallback(prompt, system_prompt, f"HTTP {response.status_code}")
                     for word in full_res.split(" "):
                         yield word + " "
                         await asyncio.sleep(0.02)
-        except Exception:
-            full_res = self._fallback_completion(prompt, system_prompt)
+        except Exception as exc:
+            full_res = self._record_fallback(prompt, system_prompt, repr(exc))
             for word in full_res.split(" "):
                 yield word + " "
                 await asyncio.sleep(0.02)
+
+    def _record_fallback(self, prompt: str, system_prompt: str, reason: str) -> str:
+        """Serve the canned fallback, but never silently: count it, log it, expose it in telemetry."""
+        self.fallback_count += 1
+        self.last_completion_source = "fallback"
+        if self.fallback_count == 1 or self.fallback_count % 20 == 0:
+            logger.warning("LLM at %s unavailable (%s); serving canned fallback (count=%d).",
+                           self.base_url, reason, self.fallback_count)
+        return self._fallback_completion(prompt, system_prompt)
 
     def _fallback_completion(self, prompt: str, system_prompt: str) -> str:
         """
@@ -494,7 +506,9 @@ class LocalGPUProvider(BaseLLMProvider):
             "ram_used_gb": round(mem.used / (1024**3), 2),
             "ram_total_gb": round(mem.total / (1024**3), 2),
             "ram_percent": mem.percent,
-            "gpu": None
+            "gpu": None,
+            "llm_fallback_count": self.fallback_count,
+            "last_completion_source": self.last_completion_source,
         }
 
         if HAS_NVML:

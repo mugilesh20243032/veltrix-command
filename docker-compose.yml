@@ -21,6 +21,7 @@ services:
       - LLM_BASE_URL=${LLM_BASE_URL:-http://ollama:11434/v1}
       - LLM_MODEL=${LLM_MODEL:-qwen2.5:3b}
       - MODELS_DIR=/models
+      - HF_HOME=/models/hf
       - VOICE_STT_MODE=local_whisper
       - STT_MODEL=faster-distil-whisper-medium.en
       - STT_DEVICE=cuda
@@ -42,6 +43,7 @@ services:
       - ./agent-definitions:/app/agent-definitions
       - ./frontend:/app/frontend
       - ./modules:/app/modules
+      - ./tests:/app/tests
     depends_on:
       postgres:
         condition: service_healthy

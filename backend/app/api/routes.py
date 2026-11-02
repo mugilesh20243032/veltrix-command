@@ -398,7 +398,8 @@ async def synthesize_voice_endpoint(payload: Dict[str, Any]):
     from backend.app.voice.tts_service import global_tts_service
     audio_bytes = await global_tts_service.synthesize_speech_audio(text, agent_key=agent_key, emotion=emotion)
     if audio_bytes:
-        return Response(content=audio_bytes, media_type="audio/mpeg")
+        media_type = "audio/wav" if audio_bytes[:4] == b"RIFF" else "audio/mpeg"
+        return Response(content=audio_bytes, media_type=media_type)
     return {"status": "fallback", "detail": "Neural audio unavailable, fallback to browser"}
 
 @voice_router.post("/transcribe")

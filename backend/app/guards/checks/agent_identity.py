@@ -20,9 +20,9 @@ KNOWN_AGENT_NAMES = {
     "aria": "Aria",
     "shield": "Shield",
     "tara": "Tara",
-    "forge": "Forge",
+    "forge": "Felix",
     "atlas": "Atlas",
-    "pulse": "Pulse",
+    "pulse": "Parker",
 }
 
 

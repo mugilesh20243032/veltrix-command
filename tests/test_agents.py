@@ -29,7 +29,7 @@ async def test_all_38_agents_tool_execution():
         tool_results = await global_tool_executor.execute_agent_tools(agent_key, tools, f"Test task for {agent_key}")
         for t in tools:
             assert t in tool_results
-            assert tool_results[t]["status"] in ["success", "executed", "degraded", "blocked", "completed", "ok", "security_violation", "error", "no_memory"]
+            assert tool_results[t]["status"] in ["success", "executed", "degraded", "blocked", "completed", "ok", "security_violation", "error", "no_memory", "simulated"]
 
         # Verify runtime task execution
         runtime = AgentRuntime(agent_key)

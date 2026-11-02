@@ -70,12 +70,18 @@ async def lifespan(app: FastAPI):
     await global_background_scheduler.start(get_db_session)
     logger.info("24/7 Autonomous Background Agent Loop initialized.")
 
-    # Initialize Edge-TTS Neural Voice Service
+    # Initialize the voice service; warm Kokoro in the background so the first reply is not slow
     try:
         from backend.app.voice.tts_service import global_tts_service
-        logger.info("🎙️ Edge-TTS Neural Voice Engine ready with dynamic emotion prosody.")
+        if (settings.TTS_ENGINE or "").lower() == "kokoro":
+            import asyncio
+            from backend.app.voice.kokoro_engine import global_kokoro_engine
+            asyncio.get_running_loop().run_in_executor(None, global_kokoro_engine.warmup)
+            logger.info("🎙️ Kokoro-82M warm-up started in the background (TTS_ENGINE=kokoro).")
+        else:
+            logger.info(f"🎙️ TTS engine: {settings.TTS_ENGINE}.")
     except Exception as tts_err:
-        logger.warning(f"Edge-TTS voice service notice: {tts_err}")
+        logger.warning(f"Voice service notice: {tts_err}")
 
     yield
 

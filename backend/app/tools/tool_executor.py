@@ -7,6 +7,20 @@ from datetime import datetime, timezone
 
 logger = logging.getLogger(__name__)
 
+# Tools whose handlers only ever returned hardcoded "success" payloads (fabricated scores, "VERIFIED",
+# "0 vulnerabilities", "12 tests passed", actions that never happened). They are not executed; they
+# report status "simulated" with no invented data so neither the LLM nor the user can mistake them
+# for a real check. Remove a name from this set when its handler is backed by a real implementation.
+SIMULATED_TOOLS = frozenset({
+    "agent_restart", "ai_ethics_verifier", "audit_ledger_verifier", "bias_detector", "citation_manager",
+    "code_review_tool", "context_reset", "contradiction_detector", "critical_evaluation_suite",
+    "css_glassmorphic_gen", "cyber_vulnerability_scanner", "fact_checker", "financial_portfolio_analyzer",
+    "frequency_analyzer", "geopolitical_risk_analyzer", "image_metadata_analyzer", "knowledge_graph_query",
+    "music_composition_synth", "narrative_generator", "okr_tracker", "pipeline_executor", "task_dispatcher",
+    "test_runner", "wealth_budget_calculator",
+})
+
+
 class ToolExecutor:
     """
     Unified Tool Dispatcher & Execution Engine for all 38 agents in VELTRIX.
@@ -95,6 +109,9 @@ class ToolExecutor:
         """Executes all configured domain tools for an agent and aggregates execution context."""
         results = {}
         for tool_name in tools:
+            if tool_name in SIMULATED_TOOLS:
+                results[tool_name] = self._simulated_result(tool_name)
+                continue
             handler = self.handlers.get(tool_name, self._default_tool_handler)
             try:
                 logger.info(f"[{agent_key.upper()}] Executing tool: {tool_name}")
@@ -104,6 +121,16 @@ class ToolExecutor:
                 logger.error(f"[{agent_key.upper()}] Tool execution error ({tool_name}): {e}")
                 results[tool_name] = {"status": "error", "error": str(e)}
         return results
+
+    @staticmethod
+    def _simulated_result(tool_name: str) -> Dict[str, Any]:
+        return {
+            "status": "simulated",
+            "simulated": True,
+            "tool": tool_name,
+            "note": f"The '{tool_name}' tool has no real backend yet. No check was performed and no data was "
+                    "produced. Do not present anything as the output of this tool; tell the user it is unavailable.",
+        }
 
     # --- Tool Implementation Handlers ---
 
@@ -201,7 +228,29 @@ class ToolExecutor:
         return {"status": "success", "tool": tool_name, "query": query, "matched_agent": match, "total_registered_agents": len(all_agents)}
 
     async def _tool_memory_retriever(self, agent_key: str, tool_name: str, query: str) -> Dict[str, Any]:
-        return {"status": "no_memory", "tool": tool_name, "agent": agent_key, "query": query, "memories": []}
+        """Semantic recall over this agent's stored memories. Returns memories only for a genuine
+        semantic match; a recency fallback is not relevance, so it is reported as degraded."""
+        from backend.app.memory.manager import global_memory_manager
+
+        def _search():
+            from backend.app.main import get_db_session
+            with get_db_session() as session:
+                rows = global_memory_manager.search_memories(session, agent_key, query, limit=5)
+                return global_memory_manager.last_search_mode, [
+                    {"content": r.content, "type": r.memory_type, "recorded_at": r.created_at.isoformat()}
+                    for r in rows
+                ]
+
+        try:
+            mode, memories = await asyncio.to_thread(_search)
+        except Exception as exc:
+            return {"status": "degraded", "tool": tool_name, "agent": agent_key, "query": query,
+                    "memories": [], "error": str(exc)}
+        if mode != "semantic":
+            return {"status": "degraded", "tool": tool_name, "agent": agent_key, "query": query, "memories": [],
+                    "note": "Semantic memory search is unavailable (no embeddings or vector store)."}
+        return {"status": "success" if memories else "no_memory", "tool": tool_name, "agent": agent_key,
+                "query": query, "search_mode": mode, "memories": memories}
 
     async def _tool_audit_memory_retriever(self, agent_key: str, tool_name: str, query: str) -> Dict[str, Any]:
         return await self._tool_memory_retriever(agent_key, tool_name, query)

@@ -24,7 +24,7 @@ def test_case_3_nvidia_stock_performance():
     res = global_hybrid_router.route_query("Analyze NVIDIA stock performance and understand the current market trends.")
     recs = [r["name"] for r in res.get("recommended_agents", [])]
     assert recs[0] == "Warren", f"Expected Warren, got {recs}"
-    assert "Pulse" not in recs, f"Pulse should NOT be recommended for stock performance analysis"
+    assert "Parker" not in recs, f"Parker should NOT be recommended for stock performance analysis"
 
 def test_case_4_nvidia_gpu_architecture():
     """4. 'Analyze NVIDIA GPU architecture.' -> Byte"""
@@ -44,7 +44,7 @@ def test_case_6_security_audit():
     res = global_hybrid_router.route_query("Perform a security audit of my FastAPI application and identify potential vulnerabilities.")
     recs = [r["name"] for r in res.get("recommended_agents", [])]
     assert recs[0] == "Shield", f"Expected Shield, got {recs}"
-    assert "Forge" not in recs, f"Forge should NOT be primary for security audit"
+    assert "Felix" not in recs, f"Felix should NOT be primary for security audit"
 
 def test_case_7_api_vulnerabilities():
     """7. 'Find vulnerabilities in my API.' -> Shield"""
@@ -53,10 +53,10 @@ def test_case_7_api_vulnerabilities():
     assert recs[0] == "Shield", f"Expected Shield, got {recs}"
 
 def test_case_8_agent_pipeline():
-    """8. 'Design an AI agent pipeline.' -> Forge"""
+    """8. 'Design an AI agent pipeline.' -> Felix"""
     res = global_hybrid_router.route_query("Design an AI agent pipeline.")
     recs = [r["name"] for r in res.get("recommended_agents", [])]
-    assert recs[0] == "Forge", f"Expected Forge, got {recs}"
+    assert recs[0] == "Felix", f"Expected Felix, got {recs}"
 
 def test_case_9_platform_architecture():
     """9. 'Design the architecture of my AI platform.' -> Architect"""
@@ -71,10 +71,10 @@ def test_case_10_optimize_inference():
     assert recs[0] == "Byte", f"Expected Byte, got {recs}"
 
 def test_case_11_social_media_trends():
-    """11. 'Analyze social media trends around NVIDIA.' -> Pulse"""
+    """11. 'Analyze social media trends around NVIDIA.' -> Parker"""
     res = global_hybrid_router.route_query("Analyze social media trends around NVIDIA.")
     recs = [r["name"] for r in res.get("recommended_agents", [])]
-    assert recs[0] == "Pulse", f"Expected Pulse for social media trends, got {recs}"
+    assert recs[0] == "Parker", f"Expected Parker for social media trends, got {recs}"
 
 def test_case_12_ambiguous_optimize_ai_system():
     """12. 'I want to optimize my AI system.' -> clarification"""
@@ -90,8 +90,8 @@ def test_case_13_ambiguous_who_should_i_talk_to():
     assert res.get("agent_response") is not None, "Expected clarification response text"
 
 def test_case_14_self_correction_challenge():
-    """14. 'Are you sure Pulse is the right specialist for stock analysis?' -> re-evaluate and correct to Warren"""
-    res = global_hybrid_router.route_query("Are you sure Pulse is the right specialist for stock analysis?")
+    """14. 'Are you sure Parker is the right specialist for stock analysis?' -> re-evaluate and correct to Warren"""
+    res = global_hybrid_router.route_query("Are you sure Parker is the right specialist for stock analysis?")
     recs = [r["name"] for r in res.get("recommended_agents", [])]
     assert "Warren" in recs, f"Expected Warren after self-correction challenge, got {recs}"
     assert res.get("agent_response") is not None
@@ -223,10 +223,10 @@ def test_req_test_7_llm_inference_vram_byte():
     assert recs[0] == "Byte", f"Expected Byte, got {recs}"
 
 def test_req_test_8_multi_agent_pipeline_forge():
-    """TEST 8: 'My multi-agent pipeline is inefficient.' -> Forge"""
+    """TEST 8: 'My multi-agent pipeline is inefficient.' -> Felix"""
     res = global_hybrid_router.route_query("My multi-agent pipeline is inefficient.")
     recs = [r["name"] for r in res.get("recommended_agents", [])]
-    assert recs[0] == "Forge", f"Expected Forge, got {recs}"
+    assert recs[0] == "Felix", f"Expected Felix, got {recs}"
 
 def test_req_test_9_architecture_ai_platform_architect():
     """TEST 9: 'I want to design the overall architecture of my AI platform.' -> Architect"""
@@ -259,8 +259,8 @@ def test_req_test_13_nvidia_stock_warren():
     assert recs[0] == "Warren", f"Expected Warren, got {recs}"
 
 def test_req_test_14_online_discussions_pulse():
-    """TEST 14: 'I want to analyze online discussions and viral narratives around NVIDIA.' -> Pulse"""
+    """TEST 14: 'I want to analyze online discussions and viral narratives around NVIDIA.' -> Parker"""
     res = global_hybrid_router.route_query("I want to analyze online discussions and viral narratives around NVIDIA.")
     recs = [r["name"] for r in res.get("recommended_agents", [])]
-    assert recs[0] == "Pulse", f"Expected Pulse, got {recs}"
+    assert recs[0] == "Parker", f"Expected Parker, got {recs}"
 

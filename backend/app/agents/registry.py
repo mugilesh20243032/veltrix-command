@@ -81,6 +81,24 @@ class AgentRegistry:
             self.load_definitions()
         return self.definitions.get(agent_key.lower())
 
+    # Agents whose id / name is also an ordinary English word. Mentioning one of these inside a
+    # sentence ("tell me a story", "open the report") must NOT route to the agent. They only match
+    # when the whole utterance is the bare name ("Story", "hey Pulse"). An explicit handoff phrase
+    # ("connect me to open") is resolved separately and still works.
+    COMMON_WORD_AGENT_KEYS = frozenset({
+        "open", "echo", "story", "writer", "pulse", "library", "lens", "muse", "sage", "scholar",
+        "scout", "mentor", "orbit", "forge", "dev", "testy", "ledger", "connector", "historian",
+        "strategist", "skeptic", "architect", "shield", "robo", "pixel", "sonic", "atlas", "phoenix",
+    })
+    _ADDRESS_FILLERS = frozenset({"hey", "hi", "hello", "ok", "okay", "yo", "please"})
+
+    @classmethod
+    def _is_bare_address(cls, text: str, *names: str) -> bool:
+        """True when the utterance is just one of `names`, optionally prefixed by a greeting."""
+        import re
+        tokens = [t for t in re.findall(r"[a-z0-9']+", text.lower()) if t not in cls._ADDRESS_FILLERS]
+        return len(tokens) == 1 and tokens[0] in {n.lower() for n in names}
+
     # Dynamic Phonetic STT Aliases for Agent Names
     AGENT_NAME_ALIASES = {
         "byte": ["byte", "bite", "bytes", "bites"],
@@ -109,6 +127,8 @@ class AgentRegistry:
         normalized_text = text
 
         for canonical_key, aliases in self.AGENT_NAME_ALIASES.items():
+            if canonical_key in self.COMMON_WORD_AGENT_KEYS and not self._is_bare_address(text, *aliases):
+                continue
             for alias in aliases:
                 pattern = r'\b' + re.escape(alias) + r'\b'
                 if re.search(pattern, text_lower, flags=re.IGNORECASE):
@@ -139,6 +159,8 @@ class AgentRegistry:
             if k == "maya":
                 continue
             name = defs.get("name", k).lower()
+            if k in self.COMMON_WORD_AGENT_KEYS and not self._is_bare_address(text, k, name, k + "s"):
+                continue
             pattern = r'\b(' + re.escape(k) + r'|' + re.escape(name) + r'|' + re.escape(k) + r's)\b'
             if re.search(pattern, text_lower):
                 return k

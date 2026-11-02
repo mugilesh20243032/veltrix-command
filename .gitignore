@@ -26,7 +26,7 @@ qdrant_data/
 models/
 downloads/
 workspace/
-documents/architect_doc_*.txt
+documents/*_doc_*.txt
 
 # Editor / OS
 .vscode/
