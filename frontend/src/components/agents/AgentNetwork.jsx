@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { AgentSearch, AgentFilters } from './AgentFilters';
 import { AgentCard } from './AgentCard';
 import { AgentInspector } from './AgentInspector';
-import { NetworkConstellation } from './NetworkConstellation';
 import { AgentGraph } from '../cyber/AgentGraph';
 import { EmptyState } from '../common';
 import { agentKey } from '../../utils/agentKey';

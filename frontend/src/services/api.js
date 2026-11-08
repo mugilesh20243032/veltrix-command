@@ -36,6 +36,10 @@ export const api = {
   getMeetings: () => request('/api/council/meetings'),
   getReports: () => request('/api/reports/daily'),
 
+  // Real runtime / memory state (no hardcoded claims in the UI)
+  getRuntime: () => request('/api/insights/runtime'),
+  getMemoryStats: () => request('/api/insights/memory'),
+
   // Telemetry & Health
   getTelemetry: () => request('/api/system/telemetry'),
   getHealth: () => request('/api/system/health'),

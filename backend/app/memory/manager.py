@@ -1,4 +1,5 @@
 import logging
+import re
 import time
 import uuid
 from datetime import datetime, timezone
@@ -17,6 +18,13 @@ logger = logging.getLogger(__name__)
 # v1 ("agent_memories") was filled with random vectors and never queried. Real embeddings go to a
 # new collection so the old points can never be returned as if they were meaningful.
 MEMORY_COLLECTION = "agent_memories_v2"
+
+_EMOTION_TAG = re.compile(r"\[emotion:[^\]]*\]\s*", re.IGNORECASE)
+
+
+def embedding_text(content: str) -> str:
+    """What gets embedded: the memory without the internal "[emotion: ...]" delivery tag."""
+    return _EMOTION_TAG.sub("", content or "").strip()
 
 
 class MultiTierMemoryManager:
@@ -78,6 +86,20 @@ class MultiTierMemoryManager:
             logger.info("Created Qdrant collection '%s' (%d-d cosine).", self.collection_name, EMBEDDING_DIM)
         self._collection_ready = True
 
+    def status(self) -> dict:
+        """Reachability and size of the vector store, for dashboards. Never raises."""
+        client = self._get_client()
+        report = {"engine": "Qdrant", "reachable": client is not None, "collection": self.collection_name, "points": None}
+        if client is None:
+            return report
+        try:
+            existing = {c.name for c in client.get_collections().collections}
+            report["points"] = client.count(collection_name=self.collection_name, exact=True).count if self.collection_name in existing else 0
+        except Exception as exc:
+            logger.warning("Vector store status check failed: %s", exc)
+            report["reachable"] = False
+        return report
+
     # -- API --------------------------------------------------------------------------------
 
     def store_memory(
@@ -111,7 +133,7 @@ class MultiTierMemoryManager:
             return False
         try:
             self._ensure_collection(client)
-            vector = embedder.embed([memory.content])[0]
+            vector = embedder.embed([embedding_text(memory.content)])[0]
             point_id = str(uuid.uuid4())
             client.upsert(
                 collection_name=self.collection_name,
@@ -171,17 +193,34 @@ class MultiTierMemoryManager:
             logger.warning("Semantic memory search failed (%s); falling back to recency.", exc)
             return []
 
-    def reindex(self, session: Session, batch_size: int = 64) -> int:
-        """Embed every AgentMemory row that has no vector in the current collection. Returns the count."""
+    def _indexed_memory_ids(self, client: QdrantClient) -> set:
+        """memory_id of every point currently stored in the vector collection."""
+        ids, offset = set(), None
+        while True:
+            points, offset = client.scroll(collection_name=self.collection_name, limit=1000, offset=offset,
+                                           with_payload=["memory_id"], with_vectors=False)
+            ids.update(p.payload["memory_id"] for p in points if p.payload and "memory_id" in p.payload)
+            if offset is None:
+                return ids
+
+    def reindex(self, session: Session, batch_size: int = 64, rebuild: bool = False) -> int:
+        """Embed memories that are not in the vector store. Returns how many were embedded.
+
+        Default: rows with no vector_id. rebuild=True: every row whose id is missing from the collection, which
+        also repairs rows whose vector_id points into the abandoned random-vector collection."""
         embedder, client = self._get_embedder(), self._get_client()
         if embedder is None or client is None:
             raise RuntimeError("reindex needs both an embedding provider and a reachable Qdrant")
         self._ensure_collection(client)
-        pending = session.exec(select(AgentMemory).where(AgentMemory.vector_id == None)).all()  # noqa: E711
+        if rebuild:
+            present = self._indexed_memory_ids(client)
+            pending = [m for m in session.exec(select(AgentMemory)).all() if m.id not in present]
+        else:
+            pending = session.exec(select(AgentMemory).where(AgentMemory.vector_id == None)).all()  # noqa: E711
         done = 0
         for i in range(0, len(pending), batch_size):
             chunk = pending[i:i + batch_size]
-            vectors = embedder.embed([m.content for m in chunk])
+            vectors = embedder.embed([embedding_text(m.content) for m in chunk])
             points = []
             for m, vec in zip(chunk, vectors):
                 pid = str(uuid.uuid4())

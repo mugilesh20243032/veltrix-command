@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../../services/api';
 import { LiveIndicator } from '../common';
+import { useInsights } from '../../hooks/useInsights';
 
 export function MemoryVault() {
+  const { data: stats, error: statsError } = useInsights(api.getMemoryStats, 15000);
   const [searchQuery, setSearchQuery] = useState('');
   const [memories, setMemories] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -40,7 +42,11 @@ export function MemoryVault() {
         <div>
           <div className="memory-title-group">
             <h1 className="section-main-title">Memory Vault & Vector Intelligence</h1>
-            <LiveIndicator label="QDRANT SYNCED" color="var(--brand-secondary)" />
+            <LiveIndicator
+              label={stats ? (stats.vector.reachable ? 'QDRANT ONLINE' : 'QDRANT OFFLINE') : 'CHECKING…'}
+              color={stats && !stats.vector.reachable ? 'var(--cp-red)' : 'var(--brand-secondary)'}
+              active={Boolean(stats && stats.vector.reachable)}
+            />
           </div>
           <p className="section-main-desc">
             Continuous semantic memory indexed in Qdrant Vector DB with cosine similarity retrieval and PostgreSQL persistence.
@@ -121,63 +127,73 @@ export function MemoryVault() {
 
         {/* Right Column (30%): Live Vector Intelligence & Statistics */}
         <div className="memory-intel-sidebar">
-          {/* Panel 1: Vector Index Status */}
+          {/* Panel 1: Vector Index Status (live values from /api/insights/memory) */}
           <div className="intel-panel-card">
             <div className="intel-card-header">
               <span className="intel-header-label">VECTOR INDEX STATUS</span>
-              <span className="intel-status-pill">● ACTIVE</span>
+              <span className="intel-status-pill">
+                {statsError && !stats ? '● UNAVAILABLE' : stats?.vector?.reachable ? '● ONLINE' : stats ? '● OFFLINE' : '● …'}
+              </span>
             </div>
             <div className="intel-metric-row">
-              <span className="intel-metric-val">94%</span>
-              <span className="intel-metric-desc">Continuous Memory Index Fullness</span>
+              <span className="intel-metric-val">{stats ? `${stats.index_percent}%` : '—'}</span>
+              <span className="intel-metric-desc">of stored memories are vector-indexed</span>
             </div>
             <div className="intel-progress-bar-track">
-              <div className="intel-progress-bar-fill" style={{ width: '94%' }} />
+              <div className="intel-progress-bar-fill" style={{ width: `${stats ? stats.index_percent : 0}%` }} />
             </div>
             <div className="intel-details-list">
               <div className="intel-detail-item">
                 <span>Vector Engine:</span>
-                <strong>Qdrant Vector DB</strong>
+                <strong>{stats?.vector?.engine || '—'}{stats ? (stats.vector.reachable ? '' : ' (unreachable)') : ''}</strong>
+              </div>
+              <div className="intel-detail-item">
+                <span>Embedding Model:</span>
+                <strong>{stats ? (stats.vector.embeddings.available ? stats.vector.embeddings.name : 'None — recency fallback') : '—'}</strong>
               </div>
               <div className="intel-detail-item">
                 <span>Distance Metric:</span>
-                <strong>Cosine Similarity</strong>
+                <strong>{stats?.vector?.metric ? stats.vector.metric[0].toUpperCase() + stats.vector.metric.slice(1) : '—'}</strong>
               </div>
               <div className="intel-detail-item">
-                <span>Total Stored Records:</span>
-                <strong>{memories.length > 0 ? memories.length : 'Live Stream Ready'}</strong>
+                <span>Indexed / Stored:</span>
+                <strong>{stats ? `${stats.indexed} / ${stats.total}` : '—'}</strong>
+              </div>
+              <div className="intel-detail-item">
+                <span>Vectors in Store:</span>
+                <strong>{stats?.vector?.points ?? '—'}</strong>
+              </div>
+              <div className="intel-detail-item">
+                <span>Knowledge Items:</span>
+                <strong>{stats ? stats.knowledge_items : '—'}</strong>
               </div>
             </div>
           </div>
 
-          {/* Panel 2: Recent Index Activity Feed */}
+          {/* Panel 2: most recent memory writes */}
           <div className="intel-panel-card">
             <div className="intel-card-header">
-              <span className="intel-header-label">RECENT INDEX ACTIVITY</span>
-              <LiveIndicator label="SYNCED" color="var(--color-success)" />
+              <span className="intel-header-label">RECENT MEMORY WRITES</span>
+              <LiveIndicator label="LIVE" color="var(--color-success)" active={Boolean(stats)} />
             </div>
             <div className="intel-activity-feed">
-              <div className="activity-feed-line">
-                <span className="feed-dot" />
-                <div className="feed-content">
-                  <span className="feed-title">Embedding Generation</span>
-                  <span className="feed-sub">Acoustic & text vectors normalized</span>
+              {(stats?.recent || []).length === 0 && (
+                <div className="activity-feed-line">
+                  <span className="feed-dot" />
+                  <div className="feed-content">
+                    <span className="feed-title">{stats ? 'No memories stored yet' : 'Waiting for the backend…'}</span>
+                  </div>
                 </div>
-              </div>
-              <div className="activity-feed-line">
-                <span className="feed-dot" />
-                <div className="feed-content">
-                  <span className="feed-title">Semantic Cluster Cache</span>
-                  <span className="feed-sub">Cosine threshold verified (0.85)</span>
+              )}
+              {(stats?.recent || []).map((m, i) => (
+                <div className="activity-feed-line" key={`${m.created_at}-${i}`}>
+                  <span className="feed-dot" style={m.indexed ? undefined : { background: 'var(--cp-yellow)' }} />
+                  <div className="feed-content">
+                    <span className="feed-title">{m.agent_key.toUpperCase()} · {m.indexed ? 'indexed' : 'not indexed'}</span>
+                    <span className="feed-sub">{String(m.snippet).replace(/\[emotion:[^\]]*\]\s*/gi, '')}</span>
+                  </div>
                 </div>
-              </div>
-              <div className="activity-feed-line">
-                <span className="feed-dot" />
-                <div className="feed-content">
-                  <span className="feed-title">Continuous Verification</span>
-                  <span className="feed-sub">PostgreSQL transaction committed</span>
-                </div>
-              </div>
+              ))}
             </div>
           </div>
         </div>

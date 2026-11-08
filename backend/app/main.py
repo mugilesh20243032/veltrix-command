@@ -20,6 +20,7 @@ from backend.app.api.reflections import reflections_router
 from backend.app.api.proposals import proposals_router
 from backend.app.api.governance import governance_router
 from backend.app.api.implementations import implementations_router
+from backend.app.api.insights import insights_router
 from backend.app.agents.registry import global_agent_registry
 from backend.app.agents.background_scheduler import global_background_scheduler
 from backend.app.recovery.phoenix_engine import global_atlas_monitor
@@ -129,6 +130,7 @@ app.include_router(reflections_router, prefix=settings.API_PREFIX)
 app.include_router(proposals_router, prefix=settings.API_PREFIX)
 app.include_router(governance_router, prefix=settings.API_PREFIX)
 app.include_router(implementations_router, prefix=settings.API_PREFIX)
+app.include_router(insights_router, prefix=settings.API_PREFIX)
 app.include_router(telemetry_ws_router)
 
 # Mount React Command Console SPA

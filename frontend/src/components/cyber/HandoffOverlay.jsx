@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useFx } from '../../fx/FxContext';
 import { DecodeText } from './DecodeText';
 import { agentKey } from '../../utils/agentKey';
+import { AgentAvatar } from './AgentAvatar';
 
 /**
  * Full-width "link established" banner shown whenever the connected agent changes
@@ -26,6 +27,7 @@ export function HandoffOverlay({ connectedAgent = 'maya', agents = [] }) {
       name: (agent.name || connectedAgent || 'maya').toUpperCase(),
       role: agent.role || '',
       dept: agent.department || '',
+      agent: agent.name ? agent : (connectedAgent || 'maya'),
     });
     const t = setTimeout(() => setShown(null), level === 'full' ? 2300 : 1400);
     return () => clearTimeout(t);
@@ -45,6 +47,9 @@ export function HandoffOverlay({ connectedAgent = 'maya', agents = [] }) {
           <motion.i className="handoff-bar handoff-bar-top" initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 0.45, ease: [0.76, 0, 0.24, 1] }} />
           <motion.i className="handoff-bar handoff-bar-bottom" initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 0.45, delay: 0.08, ease: [0.76, 0, 0.24, 1] }} />
           <div className="handoff-core">
+            <motion.div className="handoff-portrait" initial={{ opacity: 0, scale: 0.6, rotate: -8 }} animate={{ opacity: 1, scale: 1, rotate: 0 }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}>
+              <AgentAvatar agent={shown.agent} size={118} active />
+            </motion.div>
             <motion.div className="handoff-kicker" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
               {shown.from} <span className="handoff-arrow">▶▶▶</span> LINK ESTABLISHED
             </motion.div>

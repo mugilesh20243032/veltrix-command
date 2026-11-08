@@ -876,8 +876,17 @@ export function useVoice({ hasGpu = false, onAfterProcess } = {}) {
     setActiveSpeaker(key);
 
     try {
-      // 1. Attempt authoritative backend specialist handoff acceptance
-      const handoffRes = await api.acceptHandoff(sessionId, key, handoffId);
+      // 1. Accept a pending specialist handoff, but only if the backend actually has one for this agent.
+      //    (Connecting directly from the agent grid has nothing pending; calling accept there is a 404.)
+      let pending = null;
+      try {
+        const res = await api.getPendingHandoff(sessionId);
+        pending = res && res.pending_handoff ? res.pending_handoff : null;
+      } catch (_) { /* no pending-handoff info: fall through to the plain agent sync below */ }
+      const acceptable = pending && (!pending.target_agent || String(pending.target_agent).toLowerCase() === key);
+      const handoffRes = acceptable
+        ? await api.acceptHandoff(sessionId, key, handoffId || pending.handoff_id)
+        : null;
       if (handoffRes && handoffRes.message) {
         setMessages(prev => [
           ...prev,
@@ -888,7 +897,7 @@ export function useVoice({ hasGpu = false, onAfterProcess } = {}) {
         return;
       }
     } catch (err) {
-      console.info('[useVoice] Direct handoff acceptance bypassed, syncing active agent:', err.message);
+      console.info('[useVoice] Handoff acceptance failed, syncing active agent instead:', err.message);
     }
 
     // Fallback: simple agent sync

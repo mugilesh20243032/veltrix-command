@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { useFx } from '../../fx/FxContext';
 
@@ -24,13 +24,18 @@ const plain = { initial: { opacity: 0 }, enter: { opacity: 1, transition: { dura
 export function CyberPage({ children, className = '' }) {
   const { level } = useFx();
   const v = level === 'off' ? plain : variants;
+  // Once the enter animation ends, drop filter/clip-path/transform: any of them would trap fixed-position
+  // descendants (dialogs, drawers) inside this element instead of the viewport.
+  const [settled, setSettled] = useState(false);
   return (
     <motion.div
-      className={`cyber-page page-slide-fade-wrapper ${className}`}
+      className={`cyber-page page-slide-fade-wrapper ${settled ? 'settled' : ''} ${className}`}
       variants={v}
       initial="initial"
       animate="enter"
       exit="exit"
+      onAnimationStart={(def) => { if (def === 'initial' || def === 'enter') setSettled(false); }}
+      onAnimationComplete={(def) => { if (def === 'enter') setSettled(true); }}
     >
       {level === 'full' && (
         <div className="glitch-sweep" aria-hidden="true">

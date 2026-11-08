@@ -1,6 +1,7 @@
 import React from 'react';
 import { Modal } from '../common';
 import { agentKey } from '../../utils/agentKey';
+import { AgentAvatar } from '../cyber/AgentAvatar';
 
 export function AgentInspector({ agent, onClose, onConnectAndSpeak }) {
   if (!agent) return null;
@@ -13,6 +14,13 @@ export function AgentInspector({ agent, onClose, onConnectAndSpeak }) {
       maxWidth="620px"
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '0.84rem' }}>
+        <div className="inspector-portrait-row">
+          <AgentAvatar agent={agent} size={104} />
+          <div className="inspector-portrait-meta">
+            <div className="inspector-portrait-name">{agent.name || agentKey(agent)}</div>
+            <div className="inspector-portrait-role">{agent.role}</div>
+          </div>
+        </div>
         <div>
           <strong>Department:</strong>{' '}
           <span style={{ color: 'var(--brand-primary)', fontWeight: 600 }}>{agent.department}</span>

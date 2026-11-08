@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Badge, AnimatedNumber, LiveIndicator, DataStreamSparkline } from '../common';
+import { api } from '../../services/api';
+import { useInsights } from '../../hooks/useInsights';
 
 function RadialGauge({ 
   value, 
@@ -66,6 +68,7 @@ function RadialGauge({
 }
 
 export function TelemetryDashboard({ telemetry }) {
+  const { data: runtime } = useInsights(api.getRuntime, 20000);
   const isOnline = telemetry?.cpu_percent !== null && telemetry?.cpu_percent !== undefined;
   const hasGpu = telemetry?.gpu && typeof telemetry.gpu === 'object';
 
@@ -182,7 +185,9 @@ export function TelemetryDashboard({ telemetry }) {
         <div className="system-info-header">
           <div className="system-info-title-group">
             <span className="system-info-title">RUNTIME ENVIRONMENT & SUBSYSTEMS</span>
-            <span className="live-subsystem-status">● VERIFIED ONLINE</span>
+            <span className="live-subsystem-status" style={runtime && !(runtime.database.reachable && runtime.vector.reachable) ? { color: 'var(--cp-red)' } : undefined}>
+              {!runtime ? '● CHECKING…' : runtime.database.reachable && runtime.vector.reachable ? '● ALL SERVICES REACHABLE' : '● DEGRADED'}
+            </span>
           </div>
           <span className="system-info-sub">Containerized Autonomous Microservices</span>
         </div>
@@ -202,8 +207,8 @@ export function TelemetryDashboard({ telemetry }) {
               <span className="info-card-label">Whisper Speech Model</span>
               <span className="info-live-dot" />
             </div>
-            <span className="info-card-value">Faster-Distil-Whisper Medium</span>
-            <span className="info-card-sub">{hasGpu ? 'Compute: cuda (float16)' : 'Compute: cpu (int8)'}</span>
+            <span className="info-card-value">{runtime?.stt?.model || '—'}</span>
+            <span className="info-card-sub">{runtime ? `${runtime.stt.device} · ${runtime.stt.compute_type} · ${runtime.stt.loaded ? 'loaded' : 'loads on first use'}` : 'Reading runtime…'}</span>
           </div>
 
           <div className="system-info-card">
@@ -211,8 +216,8 @@ export function TelemetryDashboard({ telemetry }) {
               <span className="info-card-label">Voice Synthesis</span>
               <span className="info-live-dot" />
             </div>
-            <span className="info-card-value">Kokoro-82M Neural Voices</span>
-            <span className="info-card-sub">38 distinct agent voices · speed follows emotion</span>
+            <span className="info-card-value">{runtime ? (runtime.tts.engine === 'kokoro' ? 'Kokoro-82M Neural Voices' : runtime.tts.engine === 'browser' ? 'Browser speech (client-side)' : `${runtime.tts.engine} TTS`) : '—'}</span>
+            <span className="info-card-sub">{runtime ? (runtime.tts.engine === 'kokoro' ? `${runtime.tts.voices} agent voices · ${runtime.tts.device} · ${runtime.tts.loaded ? 'warm' : 'not loaded yet'}` : 'No server-side voice model') : 'Reading runtime…'}</span>
           </div>
 
           <div className="system-info-card">
@@ -220,8 +225,8 @@ export function TelemetryDashboard({ telemetry }) {
               <span className="info-card-label">Vector Knowledge Base</span>
               <span className="info-live-dot" />
             </div>
-            <span className="info-card-value">Qdrant Vector DB</span>
-            <span className="info-card-sub">Local Embeddings & Semantic Similarity</span>
+            <span className="info-card-value">{runtime ? `Qdrant · ${runtime.vector.reachable ? `${runtime.vector.points ?? 0} vectors` : 'unreachable'}` : '—'}</span>
+            <span className="info-card-sub">{runtime ? (runtime.vector.embeddings.available ? `Embeddings: ${runtime.vector.embeddings.name}` : 'No embedding model — search falls back to recency') : 'Reading runtime…'}</span>
           </div>
 
           <div className="system-info-card">
@@ -229,8 +234,8 @@ export function TelemetryDashboard({ telemetry }) {
               <span className="info-card-label">Relational Storage</span>
               <span className="info-live-dot" />
             </div>
-            <span className="info-card-value">PostgreSQL Runtime</span>
-            <span className="info-card-sub">Tasks, Agent Logs, Council Transcripts</span>
+            <span className="info-card-value">{runtime ? `${runtime.database.dialect} · ${runtime.database.reachable ? 'reachable' : 'unreachable'}` : '—'}</span>
+            <span className="info-card-sub">Tasks, agent memory, trajectories</span>
           </div>
 
           <div className="system-info-card">
@@ -239,7 +244,16 @@ export function TelemetryDashboard({ telemetry }) {
               <span className="info-live-dot pulse" />
             </div>
             <span className="info-card-value">WebSocket /ws/telemetry</span>
-            <span className="info-card-sub">1000ms Broadcast Frequency</span>
+            <span className="info-card-sub">{runtime ? `${runtime.telemetry.ws_clients} connected client(s)` : 'Reading runtime…'}</span>
+          </div>
+
+          <div className="system-info-card">
+            <div className="info-card-top">
+              <span className="info-card-label">Language Model</span>
+              <span className="info-live-dot" style={runtime?.llm?.last_completion_source === 'fallback' ? { background: 'var(--cp-red)' } : undefined} />
+            </div>
+            <span className="info-card-value">{runtime?.llm?.model || '—'}</span>
+            <span className="info-card-sub">{runtime ? (runtime.llm.fallback_count > 0 ? `${runtime.llm.fallback_count} canned fallback replies served` : `${runtime.llm.host} · answering normally`) : 'Reading runtime…'}</span>
           </div>
         </div>
       </div>

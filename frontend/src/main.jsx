@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import { FxProvider } from './fx/FxContext';
+import { AvatarSheet } from './components/cyber/AvatarSheet';
 
 import '@fontsource/rajdhani/latin-400.css';
 import '@fontsource/rajdhani/latin-500.css';
@@ -23,12 +24,13 @@ import './styles/tasks.css';
 import './styles/cyber.css';
 import './styles/cyber-components.css';
 import './styles/responsive.css';
+import './styles/avatars.css';
 import './styles/fx.css';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <FxProvider>
-      <App />
+      {window.location.search.includes('avatars') ? <AvatarSheet /> : <App />}
     </FxProvider>
   </React.StrictMode>
 );

@@ -71,3 +71,16 @@ def set_embedding_provider(provider: Optional[EmbeddingProvider]) -> None:
     """Override the provider (used by tests and by deployments with a different backend)."""
     global _provider, _provider_checked
     _provider, _provider_checked = provider, True
+
+
+def embedding_status() -> dict:
+    """What the memory layer can embed with right now (does not load a model)."""
+    provider = get_embedding_provider()
+    if provider is None:
+        return {"available": False, "name": None, "loaded": False, "dim": None}
+    return {
+        "available": True,
+        "name": provider.name,
+        "loaded": getattr(provider, "_model", True) is not None,
+        "dim": provider.dim,
+    }

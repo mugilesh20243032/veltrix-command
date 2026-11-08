@@ -152,3 +152,18 @@
 
 /* graph fits the visible area (header + toolbar + ticker accounted for) */
 .agent-graph-frame { flex: none; height: clamp(460px, calc(100vh - 360px), 780px); min-height: 0; }
+
+/* After the enter animation the page must not keep a filter / clip-path / transform: they would become the
+   containing block for position:fixed descendants. */
+.cyber-page.settled { filter: none !important; clip-path: none !important; transform: none !important; }
+
+/* ── Task Center filter tabs: cut corners instead of rounded pills ──────────── */
+.task-tab-btn {
+  border-radius: 0; font-family: var(--font-mono); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.12em;
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 7px 100%, 0 calc(100% - 7px));
+  transition: all 0.2s var(--ease-snap);
+}
+.task-tab-btn:hover { color: var(--cp-cyan); border-color: var(--cp-cyan); transform: translateY(-1px); }
+.task-tab-btn.active { color: #000; background: var(--cp-yellow); border-color: var(--cp-yellow); box-shadow: 0 0 16px rgba(252, 238, 9, 0.3); }
+.task-tab-btn.active .task-tab-count { color: #000; background: rgba(0, 0, 0, 0.18); }
+.task-tab-count, .task-metric-pill { border-radius: 0; font-family: var(--font-mono); }

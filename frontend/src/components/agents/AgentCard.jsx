@@ -1,5 +1,6 @@
 import React from 'react';
 import { agentKey } from '../../utils/agentKey';
+import { AgentAvatar } from '../cyber/AgentAvatar';
 
 export function AgentCard({ 
   agent, 
@@ -8,7 +9,6 @@ export function AgentCard({
   onInspect,
   viewMode = 'grid'
 }) {
-  const initial = (agent.name || agent.id || '?').slice(0, 1).toUpperCase();
   const capCount = (agent.capabilities || []).length;
   const level = agent.tier ? `Lv${agent.tier}` : `Lv${Math.min(4, Math.max(1, Math.floor((capCount + 2) / 1.5)))}`;
 
@@ -19,8 +19,7 @@ export function AgentCard({
         onClick={() => onInspect(agent)}
       >
         <div className="agent-avatar-circle">
-          <span className="avatar-initial">{initial}</span>
-          <span className="avatar-energy-ring" />
+          <AgentAvatar agent={agent} size={viewMode === 'list' ? 44 : 56} active={isConnected} />
         </div>
         <div className="agent-list-meta">
           <div className="agent-card-name-row">
@@ -54,12 +53,15 @@ export function AgentCard({
   return (
     <div 
       className={`agent-roster-card ${isConnected ? 'connected-active' : ''}`}
+      role="button"
+      tabIndex={0}
+      aria-label={`Open profile of ${agent.name || agentKey(agent)}`}
       onClick={() => onInspect(agent)}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onInspect(agent); } }}
     >
       <div className="agent-card-top">
         <div className="agent-avatar-circle">
-          <span className="avatar-initial">{initial}</span>
-          <span className="avatar-energy-ring" />
+          <AgentAvatar agent={agent} size={viewMode === 'list' ? 44 : 56} active={isConnected} />
         </div>
         <div className="agent-card-info">
           <div className="agent-card-name-row">

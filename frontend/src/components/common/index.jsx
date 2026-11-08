@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
+import { createPortal } from 'react-dom';
 
 export function Button({ 
   children, 
@@ -83,7 +84,9 @@ export function Modal({ isOpen, onClose, title, children, maxWidth = '580px' }) 
 
   if (!isOpen) return null;
 
-  return (
+  // Rendered through a portal: a modal inside an animated/filtered page would otherwise be positioned
+  // relative to that page instead of the screen.
+  return createPortal(
     <div className="modal-overlay" onClick={onClose}>
       <div 
         className="modal-dialog" 
@@ -108,7 +111,8 @@ export function Modal({ isOpen, onClose, title, children, maxWidth = '580px' }) 
           {children}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 

@@ -111,3 +111,23 @@ def test_reindex_embeds_rows_that_were_saved_without_vectors(db):
     assert db.get(AgentMemory, mem.id).vector_id is not None
     assert online.search_memories(db, "byte", "gpu temperature")[0].id == mem.id
     assert online.last_search_mode == "semantic"
+
+
+def test_rebuild_reindexes_rows_whose_vector_id_points_nowhere(db):
+    """Legacy rows carry a vector_id from the old random-vector collection; rebuild must embed them for real."""
+    stale = AgentMemory(agent_key="byte", session_id="s", content="[emotion: calm] gpu temperature spiked", vector_id="legacy-id")
+    db.add(stale)
+    db.commit()
+
+    m = _mgr()
+    assert m.reindex(db) == 0                      # default mode trusts vector_id and skips it
+    assert m.reindex(db, rebuild=True) == 1        # rebuild does not
+    assert db.get(AgentMemory, stale.id).vector_id != "legacy-id"
+    assert m.reindex(db, rebuild=True) == 0        # idempotent: now present in the store
+    assert m.search_memories(db, "byte", "gpu temperature")[0].id == stale.id
+
+
+def test_emotion_tag_is_not_embedded():
+    from backend.app.memory.manager import embedding_text
+    assert embedding_text("[emotion: enthusiastic] Great news about the GPU") == "Great news about the GPU"
+    assert embedding_text(None) == ""
