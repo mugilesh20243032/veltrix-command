@@ -1,13 +1,13 @@
 import os
 import logging
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from sqlmodel import SQLModel, create_engine, Session
 
-from backend.app.config import settings
+from backend.app.config import settings, cors_origin_list, validate_security_settings
 from backend.app.api.routes import (
     agents_router, tasks_router, events_router, system_router,
     conversations_router, council_router, reports_router, voice_router, memory_router,
@@ -21,6 +21,8 @@ from backend.app.api.proposals import proposals_router
 from backend.app.api.governance import governance_router
 from backend.app.api.implementations import implementations_router
 from backend.app.api.insights import insights_router
+from backend.app.api.auth import auth_router
+from backend.app.security.dependencies import auth_gate
 from backend.app.agents.registry import global_agent_registry
 from backend.app.agents.background_scheduler import global_background_scheduler
 from backend.app.recovery.phoenix_engine import global_atlas_monitor
@@ -40,7 +42,8 @@ def get_db_session():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logger.info(f"Initializing {settings.PRODUCT_NAME} Backend Services...")
+    validate_security_settings(settings)
+    logger.info(f"Initializing {settings.PRODUCT_NAME} Backend Services... (AUTH_MODE={settings.AUTH_MODE})")
     
     SQLModel.metadata.create_all(engine)
     logger.info("Database tables initialized successfully.")
@@ -104,34 +107,35 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=cors_origin_list(settings),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 # Mount API Routers
-app.include_router(system_router, prefix=settings.API_PREFIX)
-app.include_router(agents_router, prefix=settings.API_PREFIX)
-app.include_router(tasks_router, prefix=settings.API_PREFIX)
-app.include_router(events_router, prefix=settings.API_PREFIX)
-app.include_router(conversations_router, prefix=settings.API_PREFIX)
-app.include_router(council_router, prefix=settings.API_PREFIX)
-app.include_router(reports_router, prefix=settings.API_PREFIX)
-app.include_router(voice_router, prefix=settings.API_PREFIX)
-app.include_router(memory_router, prefix=settings.API_PREFIX)
-app.include_router(search_router, prefix=settings.API_PREFIX)
-app.include_router(research_router, prefix=settings.API_PREFIX)
-app.include_router(documents_router, prefix=settings.API_PREFIX)
-app.include_router(knowledge_router, prefix=settings.API_PREFIX)
-app.include_router(evaluations_router, prefix=settings.API_PREFIX)
-app.include_router(patterns_router, prefix=settings.API_PREFIX)
-app.include_router(reflections_router, prefix=settings.API_PREFIX)
-app.include_router(proposals_router, prefix=settings.API_PREFIX)
-app.include_router(governance_router, prefix=settings.API_PREFIX)
-app.include_router(implementations_router, prefix=settings.API_PREFIX)
-app.include_router(insights_router, prefix=settings.API_PREFIX)
-app.include_router(telemetry_ws_router)
+app.include_router(system_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
+app.include_router(agents_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
+app.include_router(tasks_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
+app.include_router(events_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
+app.include_router(conversations_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
+app.include_router(council_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
+app.include_router(reports_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
+app.include_router(voice_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
+app.include_router(memory_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
+app.include_router(search_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
+app.include_router(research_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
+app.include_router(documents_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
+app.include_router(knowledge_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
+app.include_router(evaluations_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
+app.include_router(patterns_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
+app.include_router(reflections_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
+app.include_router(proposals_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
+app.include_router(governance_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
+app.include_router(implementations_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
+app.include_router(insights_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
+app.include_router(auth_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
+app.include_router(telemetry_ws_router, dependencies=[Depends(auth_gate)])
 
 # Mount React Command Console SPA
 frontend_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "frontend"))

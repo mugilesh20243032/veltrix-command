@@ -14,6 +14,11 @@ class Settings(BaseSettings):
     # Environment & Host Config
     ENV: str = os.getenv("ENV", "development")
     SECRET_KEY: str = os.getenv("SECRET_KEY", "autonomous_ai_org_secret_key_change_in_production")
+    # off = local dev, nobody logs in | optional = a token identifies the user, anonymous allowed (demo) | required = hosted
+    AUTH_MODE: str = os.getenv("AUTH_MODE", "off").lower()
+    ACCESS_TOKEN_TTL_MINUTES: int = int(os.getenv("ACCESS_TOKEN_TTL_MINUTES", "1440"))
+    # Browser origins allowed to call the API (comma separated). Never "*": credentials are involved.
+    CORS_ORIGINS: str = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173")
     
     # Database & Storage Settings (PostgreSQL + pgvector, Redis, Qdrant Vector DB, Neo4j Graph DB)
     _raw_db: str = os.getenv("DATABASE_URL", "sqlite:///./ai_org.db")
@@ -88,5 +93,25 @@ class Settings(BaseSettings):
             if "://qdrant:" in v:
                 return v.replace("://qdrant:", "://localhost:")
         return v
+
+DEFAULT_SECRET_KEY = "autonomous_ai_org_secret_key_change_in_production"
+_VALID_AUTH_MODES = {"off", "optional", "required"}
+
+
+def cors_origin_list(s: "Settings") -> list:
+    return [o.strip() for o in s.CORS_ORIGINS.split(",") if o.strip() and o.strip() != "*"]
+
+
+def validate_security_settings(s: "Settings") -> None:
+    """Refuse to start with settings that would make a hosted deployment unsafe."""
+    if s.AUTH_MODE not in _VALID_AUTH_MODES:
+        raise RuntimeError(f"AUTH_MODE must be one of {sorted(_VALID_AUTH_MODES)}, got {s.AUTH_MODE!r}")
+    hosted = s.ENV.lower() in {"production", "prod", "staging"} or s.AUTH_MODE != "off"
+    if hosted and (s.SECRET_KEY == DEFAULT_SECRET_KEY or len(s.SECRET_KEY) < 32):
+        raise RuntimeError(
+            "SECRET_KEY must be a unique random value of at least 32 characters when AUTH_MODE is not 'off' "
+            "or ENV is production. Generate one with: python -c \"import secrets; print(secrets.token_urlsafe(48))\""
+        )
+
 
 settings = Settings()

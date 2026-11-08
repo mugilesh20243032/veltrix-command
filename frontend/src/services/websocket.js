@@ -1,7 +1,6 @@
-const isPort3000 = typeof window !== 'undefined' && window.location.port === '3000';
-export const WS_BASE = isPort3000 
-  ? 'ws://localhost:8000' 
-  : `${typeof window !== 'undefined' && window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${typeof window !== 'undefined' ? window.location.host : 'localhost:8000'}`;
+import { WS_BASE, getToken } from './config';
+
+export { WS_BASE };
 
 export function createTelemetrySocket({ onTelemetry, onEvents, onError, onClose }) {
   let ws = null;
@@ -12,7 +11,8 @@ export function createTelemetrySocket({ onTelemetry, onEvents, onError, onClose 
     if (isIntentionallyClosed) return;
 
     try {
-      ws = new WebSocket(`${WS_BASE}/ws/telemetry`);
+      const token = getToken();
+      ws = new WebSocket(`${WS_BASE}/ws/telemetry${token ? `?token=${encodeURIComponent(token)}` : ''}`);
 
       ws.onopen = () => {
         // Connection established

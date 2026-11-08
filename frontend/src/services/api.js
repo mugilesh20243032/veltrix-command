@@ -1,17 +1,19 @@
-const isPort3000 = typeof window !== 'undefined' && window.location.port === '3000';
-export const API_BASE = isPort3000 ? 'http://localhost:8000' : '';
+import { API_BASE, UNAUTHORIZED_EVENT, clearToken, getToken } from './config';
+
+export { API_BASE };
 
 async function request(endpoint, options = {}) {
   const url = `${API_BASE}${endpoint}`;
-  const config = {
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers
-    },
-    ...options
-  };
+  const { headers: extraHeaders, ...rest } = options;
+  const headers = { 'Content-Type': 'application/json', ...extraHeaders };
+  const token = getToken();
+  if (token && !headers.Authorization) headers.Authorization = `Bearer ${token}`;
 
-  const response = await fetch(url, config);
+  const response = await fetch(url, { ...rest, headers });
+  if (response.status === 401) {
+    clearToken();
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+  }
   if (!response.ok) {
     const errorText = await response.text().catch(() => '');
     throw new Error(`API Error ${response.status}: ${errorText || response.statusText}`);
@@ -20,6 +22,17 @@ async function request(endpoint, options = {}) {
 }
 
 export const api = {
+  // Accounts
+  register: (email, password, display_name = '') => request('/api/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ email, password, display_name })
+  }),
+  login: (email, password) => request('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password })
+  }),
+  me: () => request('/api/auth/me'),
+
   // Agent Registry
   getAgents: () => request('/api/agents'),
 

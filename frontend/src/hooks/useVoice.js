@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { api, API_BASE } from '../services/api';
 import { WS_BASE } from '../services/websocket';
+import { authHeaders, withToken } from '../services/config';
 import { AGENT_VOICE_PROFILES } from '../config/ui';
 
 export function cleanTextForSpeech(text) {
@@ -307,7 +308,7 @@ export function useVoice({ hasGpu = false, onAfterProcess } = {}) {
     try {
       const resp = await fetch(`${API_BASE}/api/voice/synthesize`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ 
           text: clean, 
           agent_key: speakerKey,
@@ -557,7 +558,7 @@ export function useVoice({ hasGpu = false, onAfterProcess } = {}) {
       // Connect real WebSocket to /api/voice/stream
       const wsUrl = `${WS_BASE}/api/voice/stream`;
       console.log(`🎙️ [VOICE] Connecting to Faster-Whisper STT stream: ${wsUrl}`);
-      const ws = new WebSocket(wsUrl);
+      const ws = new WebSocket(withToken(wsUrl));
       ws.binaryType = 'arraybuffer';
       wsRef.current = ws;
 

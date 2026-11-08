@@ -42,9 +42,9 @@ RUN playwright install --with-deps chromium
 # Kept in its own late layer so the large torch/pip layers above stay cached.
 RUN apt-get update && apt-get install -y --no-install-recommends espeak-ng     && rm -rf /var/lib/apt/lists/*     && python -m spacy download en_core_web_sm
 
-# fastembed (agent-memory embeddings) is installed here, not in requirements.txt, only to keep the
+# fastembed (agent-memory embeddings) and PyJWT (account tokens) are installed here, not in requirements.txt, only to keep the
 # 20-minute torch layer cached. Fold it into requirements.txt at the next full rebuild.
-RUN pip install --no-cache-dir fastembed
+RUN pip install --no-cache-dir fastembed "PyJWT>=2.8"
 
 # Hugging Face model cache lives on the mounted /models volume so it survives container recreation
 ENV HF_HOME=/models/hf
