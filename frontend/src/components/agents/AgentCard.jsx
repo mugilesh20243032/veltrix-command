@@ -1,4 +1,5 @@
 import React from 'react';
+import { agentKey } from '../../utils/agentKey';
 
 export function AgentCard({ 
   agent, 
@@ -41,7 +42,7 @@ export function AgentCard({
           <button 
             className="btn-primary"
             style={{ padding: '6px 14px', fontSize: '0.76rem' }}
-            onClick={() => onConnect(agent.id || agent.name)}
+            onClick={() => onConnect(agentKey(agent))}
           >
             Connect & Speak
           </button>
@@ -91,7 +92,7 @@ export function AgentCard({
       <div className="agent-card-actions" onClick={e => e.stopPropagation()}>
         <button 
           className="talk-btn"
-          onClick={() => onConnect(agent.id || agent.name)}
+          onClick={() => onConnect(agentKey(agent))}
         >
           Connect & Speak
         </button>

@@ -1,13 +1,18 @@
 import React from 'react';
+import { motion } from 'framer-motion';
+import { Oscilloscope } from '../cyber/Oscilloscope';
 import { NAVIGATION_SECTIONS } from '../../config/navigation';
 
 export function Sidebar({ 
   activeTab, 
   onSelectTab, 
   isCollapsed, 
+  isMobileOpen = false,
+  onCloseMobile,
   onToggleCollapse, 
   agentCount = 0, 
-  taskCount = 0 
+  taskCount = 0,
+  audioLevel = 0
 }) {
   const getBadgeValue = (showBadge) => {
     if (showBadge === 'agents') {
@@ -20,7 +25,9 @@ export function Sidebar({
   };
 
   return (
-    <aside className={`sidebar ${isCollapsed ? 'collapsed' : ''}`}>
+    <>
+    <div className={`sidebar-backdrop ${isMobileOpen ? 'show' : ''}`} onClick={onCloseMobile} aria-hidden="true" />
+    <aside className={`sidebar ${isCollapsed ? 'collapsed' : ''} ${isMobileOpen ? 'mobile-open' : ''}`}>
       <div className="sidebar-brand" onClick={() => onSelectTab('command')}>
         <div className="brand-chevron-logo">
           <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -53,6 +60,9 @@ export function Sidebar({
                     onClick={() => onSelectTab(item.id)}
                     title={item.label}
                   >
+                    {isActive && (
+                      <motion.span layoutId="nav-active-marker" className="nav-active-marker" transition={{ type: 'spring', stiffness: 520, damping: 38 }} />
+                    )}
                     <span className="nav-icon">
                       {item.id === 'command' && (
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -115,6 +125,12 @@ export function Sidebar({
 
       {/* Operator Profile Card & Collapse Controller */}
       <div className="sidebar-footer">
+        {!isCollapsed && (
+          <div className="sidebar-scope" title="Live microphone / speech signal level">
+            <span className="sidebar-scope-label">SIGNAL</span>
+            <Oscilloscope level={audioLevel} height={42} />
+          </div>
+        )}
         <div className="operator-profile-card">
           <div className="operator-avatar">
             <span>M</span>
@@ -137,5 +153,6 @@ export function Sidebar({
         </button>
       </div>
     </aside>
+    </>
   );
 }

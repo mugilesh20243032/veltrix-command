@@ -1,5 +1,6 @@
 import React from 'react';
 import { Breadcrumbs } from './Breadcrumbs';
+import { useFx } from '../../fx/FxContext';
 
 export function TopBar({
   activeTab,
@@ -10,12 +11,17 @@ export function TopBar({
   onToggleLiveStream,
   isLiveStreamOpen,
   eventCount = 0,
-  onOpenCmdPalette
+  onOpenCmdPalette,
+  onToggleMobileNav
 }) {
   const hasGpu = telemetry?.gpu && typeof telemetry.gpu === 'object';
+  const { level, cycle } = useFx();
 
   return (
     <header className="top-system-bar">
+      <button className="topbar-hamburger" onClick={onToggleMobileNav} aria-label="Open navigation menu">
+        <i /><i /><i />
+      </button>
       <Breadcrumbs activeTab={activeTab} />
 
       {/* Telemetry Micro-Ticker (Runtime-driven, strictly non-hardcoded) */}
@@ -83,6 +89,15 @@ export function TopBar({
         >
           <span>⚡ Live Stream</span>
           {eventCount > 0 && <span className="nav-badge">{eventCount}</span>}
+        </button>
+
+        <button
+          className="topbar-btn fx-toggle"
+          onClick={cycle}
+          title="Visual effects: FULL → LITE → OFF (OFF disables all decorative motion)"
+          aria-label={`Visual effects level: ${level}`}
+        >
+          <span>◐ FX: {level.toUpperCase()}</span>
         </button>
 
         <div className="cmd-k-trigger" onClick={onOpenCmdPalette}>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { agentKey } from '../../utils/agentKey';
 
 export function CommandPalette({ 
   isOpen, 
@@ -29,7 +30,7 @@ export function CommandPalette({
       icon: '🔗',
       badge: a.department || 'Agent',
       action: () => {
-        if (onSwitchAgent) onSwitchAgent(a.id || a.name);
+        if (onSwitchAgent) onSwitchAgent(agentKey(a));
         onNavigate('command');
       }
     }));

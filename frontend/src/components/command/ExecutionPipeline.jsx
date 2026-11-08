@@ -12,7 +12,7 @@ const PIPELINE_STAGES = [
   { 
     idx: '02', 
     name: 'Whisper STT', 
-    detail: 'Faster-Whisper Tiny / Local', 
+    detail: 'Faster-Distil-Whisper Medium / Local', 
     stageNum: 2,
     activeDesc: 'Transcribing local acoustic tokens...',
     readyDesc: 'Acoustic Model Ready'
@@ -44,7 +44,7 @@ const PIPELINE_STAGES = [
   { 
     idx: '06', 
     name: 'Neural Voice', 
-    detail: 'Edge-TTS Audio Stream', 
+    detail: 'Kokoro-82M · per-agent voice', 
     stageNum: 6,
     activeDesc: 'Streaming synchronized speech...',
     readyDesc: 'TTS Engine Ready'

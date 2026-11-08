@@ -160,7 +160,7 @@ export function TelemetryDashboard({ telemetry }) {
           color="var(--cpu-color)"
           label="CPU UTILIZATION"
           subtext="Computing Cores / Load"
-          detail={telemetry?.active_connections !== undefined ? `${telemetry.active_connections} Active WebSocket Client(s)` : 'Isolated Process'}
+          detail={telemetry?.active_connections != null ? `${telemetry.active_connections} Active WebSocket Client(s)` : 'Isolated Process'}
           isLive={isOnline}
         />
 
@@ -202,7 +202,7 @@ export function TelemetryDashboard({ telemetry }) {
               <span className="info-card-label">Whisper Speech Model</span>
               <span className="info-live-dot" />
             </div>
-            <span className="info-card-value">Faster-Whisper Tiny</span>
+            <span className="info-card-value">Faster-Distil-Whisper Medium</span>
             <span className="info-card-sub">{hasGpu ? 'Compute: cuda (float16)' : 'Compute: cpu (int8)'}</span>
           </div>
 
@@ -211,8 +211,8 @@ export function TelemetryDashboard({ telemetry }) {
               <span className="info-card-label">Voice Synthesis</span>
               <span className="info-live-dot" />
             </div>
-            <span className="info-card-value">Edge-TTS Neural Pipeline</span>
-            <span className="info-card-sub">Dynamic Persona Pitch/Rate Modulation</span>
+            <span className="info-card-value">Kokoro-82M Neural Voices</span>
+            <span className="info-card-sub">38 distinct agent voices · speed follows emotion</span>
           </div>
 
           <div className="system-info-card">

@@ -3,8 +3,9 @@ import { AgentSearch, AgentFilters } from './AgentFilters';
 import { AgentCard } from './AgentCard';
 import { AgentInspector } from './AgentInspector';
 import { NetworkConstellation } from './NetworkConstellation';
-import { NeuralTopologyView } from './NeuralTopologyView';
+import { AgentGraph } from '../cyber/AgentGraph';
 import { EmptyState } from '../common';
+import { agentKey } from '../../utils/agentKey';
 
 export function AgentNetwork({
   agents = [],
@@ -89,7 +90,7 @@ export function AgentNetwork({
 
       {/* View Switch: Neural Topology Full Canvas vs Grid/List Cards */}
       {viewMode === 'topology' ? (
-        <NeuralTopologyView 
+        <AgentGraph
           agents={agents}
           connectedAgent={connectedAgent}
           onConnect={onConnectAgent}
@@ -110,10 +111,10 @@ export function AgentNetwork({
       ) : (
         <div className={viewMode === 'list' ? 'agent-cards-list-view' : 'agent-cards-grid'}>
           {filteredAgents.map(agent => {
-            const isConnected = (connectedAgent || '').toLowerCase() === (agent.id || agent.name || '').toLowerCase();
+            const isConnected = (connectedAgent || '').toLowerCase() === agentKey(agent);
             return (
               <AgentCard 
-                key={agent.id || agent.name}
+                key={agent.id || agentKey(agent)}
                 agent={agent}
                 isConnected={isConnected}
                 onConnect={onConnectAgent}

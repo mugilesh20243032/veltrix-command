@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { AnimatePresence } from 'framer-motion';
 import { Sidebar } from './components/layout/Sidebar';
 import { TopBar } from './components/layout/TopBar';
 import { CommandPalette } from './components/layout/CommandPalette';
@@ -10,7 +11,12 @@ import { TelemetryStream } from './components/telemetry/TelemetryStream';
 import { TaskCenter } from './components/tasks/TaskCenter';
 import { MemoryVault } from './components/memory/MemoryVault';
 import { CouncilBriefings } from './components/council/CouncilBriefings';
-import { PageTransition, ErrorBoundary } from './components/common';
+import { ErrorBoundary } from './components/common';
+import { CyberPage } from './components/cyber/CyberPage';
+import { BootSequence } from './components/cyber/BootSequence';
+import { FxLayer } from './fx/FxLayer';
+import { HandoffOverlay } from './components/cyber/HandoffOverlay';
+import { EventTicker } from './components/cyber/EventTicker';
 
 import { useWebSocket } from './hooks/useWebSocket';
 import { useTelemetry } from './hooks/useTelemetry';
@@ -25,6 +31,16 @@ export default function App() {
   const [isLiveStreamOpen, setIsLiveStreamOpen] = useState(false);
   const [isSttModalOpen, setIsSttModalOpen] = useState(false);
   const [isCmdPaletteOpen, setIsCmdPaletteOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [booted, setBooted] = useState(() => {
+    try {
+      return window.sessionStorage.getItem('veltrix.booted') === '1' && !window.location.search.includes('boot');
+    } catch (_) { return false; }
+  });
+  const finishBoot = () => {
+    try { window.sessionStorage.setItem('veltrix.booted', '1'); } catch (_) { /* ignore */ }
+    setBooted(true);
+  };
 
   // Subscriptions & Data
   const { telemetryData, events, isConnected } = useWebSocket();
@@ -84,11 +100,14 @@ export default function App() {
       {/* 1. SIDEBAR NAVIGATION */}
       <Sidebar 
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={(tab) => { setActiveTab(tab); setMobileNavOpen(false); }}
+        isMobileOpen={mobileNavOpen}
+        onCloseMobile={() => setMobileNavOpen(false)}
         isCollapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed(prev => !prev)}
         agentCount={agents.length}
         taskCount={tasks.length}
+        audioLevel={voice.audioLevel}
       />
 
       {/* 2. MAIN CONTENT REGION */}
@@ -104,12 +123,14 @@ export default function App() {
           isLiveStreamOpen={isLiveStreamOpen}
           eventCount={events.length}
           onOpenCmdPalette={() => setIsCmdPaletteOpen(true)}
+          onToggleMobileNav={() => setMobileNavOpen((open) => !open)}
         />
 
         {/* Dynamic Route Viewport */}
         <main className="content-viewport">
-          <ErrorBoundary key={activeTab}>
-            <PageTransition key={activeTab}>
+          <AnimatePresence mode="wait" initial={false}>
+            <CyberPage key={activeTab}>
+              <ErrorBoundary>
               {activeTab === 'command' && (
                 <CommandCenter 
                   connectedAgent={voice.connectedAgent}
@@ -178,9 +199,12 @@ export default function App() {
               {activeTab === 'council' && (
                 <CouncilBriefings />
               )}
-            </PageTransition>
-          </ErrorBoundary>
+              </ErrorBoundary>
+            </CyberPage>
+          </AnimatePresence>
         </main>
+
+        <EventTicker events={events} connected={isConnected} />
       </div>
 
       {/* 3. SLIDE-OUT ACTIVITY STREAM DRAWER */}
@@ -205,6 +229,11 @@ export default function App() {
         agents={agents}
         onSwitchAgent={voice.switchAgentHandoff}
       />
+
+      {/* 6. GLOBAL FX OVERLAY + BOOT SCREEN */}
+      <HandoffOverlay connectedAgent={voice.connectedAgent} agents={agents} />
+      <FxLayer />
+      {!booted && <BootSequence agentCount={agents.length} socketConnected={isConnected} onComplete={finishBoot} />}
     </div>
   );
 }

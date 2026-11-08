@@ -1,5 +1,6 @@
 import React from 'react';
 import { Modal } from '../common';
+import { agentKey } from '../../utils/agentKey';
 
 export function AgentInspector({ agent, onClose, onConnectAndSpeak }) {
   if (!agent) return null;
@@ -78,7 +79,7 @@ export function AgentInspector({ agent, onClose, onConnectAndSpeak }) {
           <button 
             className="btn-primary" 
             onClick={() => {
-              if (onConnectAndSpeak) onConnectAndSpeak(agent.id || agent.name);
+              if (onConnectAndSpeak) onConnectAndSpeak(agentKey(agent));
               onClose();
             }}
           >

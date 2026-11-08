@@ -1,74 +1,93 @@
+/* VELTRIX COMMAND — design tokens.
+   Night-city HUD: near-black base, one hot primary (yellow), data cyan, alert red, rare pink.
+   Variable names are unchanged from the previous theme so every screen restyles at once. */
 :root {
-  /* Core Foundation — Obsidian & Deep Charcoal */
-  --bg-primary: #05070A;
-  --bg-secondary: #080B10;
-  --bg-tertiary: #0B0F14;
-  --sidebar-bg: #07090E;
+  /* Core foundation — void black with a blue cast */
+  --bg-primary: #06060b;
+  --bg-secondary: #0a0a12;
+  --bg-tertiary: #0e0e18;
+  --sidebar-bg: #07070d;
 
-  /* Surfaces — Metallic Charcoal with Fine Contrast */
-  --surface-1: #10161D;
-  --surface-2: #141B23;
-  --surface-elevated: #18212B;
-  --surface-active: rgba(245, 158, 11, 0.08);
+  /* Surfaces */
+  --surface-1: #0d0d16;
+  --surface-2: #121220;
+  --surface-elevated: #181829;
+  --surface-active: rgba(252, 238, 9, 0.07);
 
-  /* Borders — Fine Charcoal & Interactive Warm Borders */
-  --border-subtle: #1E2633;
-  --border-active: #2B384B;
-  --border-focus: #F59E0B;
-  --border-amber: rgba(245, 158, 11, 0.35);
+  /* Borders */
+  --border-subtle: #1f2036;
+  --border-active: #33355c;
+  --border-focus: #fcee09;
+  --border-amber: rgba(252, 238, 9, 0.4);
 
-  /* Typography Colors — Warm Neutral Palette */
-  --text-primary: #F1F5F9;
-  --text-secondary: #94A3B8;
-  --text-muted: #64748B;
-  --text-dim: #475569;
+  /* Text */
+  --text-primary: #eaf4ff;
+  --text-secondary: #9ba6cf;
+  --text-muted: #6c7399;
+  --text-dim: #474c70;
 
-  /* Primary Brand Accent — Amber / Gold */
-  --brand-primary: #F59E0B;
-  --brand-hover: #FBBF24;
-  --accent-primary: #F59E0B;
-  --accent-gold: #FBBF24;
-  --accent-amber-glow: rgba(245, 158, 11, 0.25);
+  /* Primary — signal yellow */
+  --brand-primary: #fcee09;
+  --brand-hover: #fff75c;
+  --accent-primary: #fcee09;
+  --accent-gold: #fff75c;
+  --accent-amber-glow: rgba(252, 238, 9, 0.28);
 
-  /* Secondary Intelligence Accent — Neural Violet */
-  --brand-secondary: #8B5CF6;
-  --accent-secondary: #8B5CF6;
-  --accent-violet-glow: rgba(139, 92, 246, 0.25);
-  --accent-intelligence: #A855F7;
+  /* Secondary — data cyan */
+  --brand-secondary: #00f0ff;
+  --accent-secondary: #00f0ff;
+  --accent-violet-glow: rgba(0, 240, 255, 0.25);
+  --accent-intelligence: #ff2d95;
 
-  /* Status Colors */
-  --color-success: #10B981;
-  --color-warning: #F59E0B;
-  --color-danger: #EF4444;
-  --color-info: #60A5FA;
+  /* Status */
+  --color-success: #00ff9c;
+  --color-warning: #fcee09;
+  --color-danger: #ff2a4d;
+  --color-info: #00f0ff;
 
-  /* Specific Hardware Gauge Tokens */
-  --vram-color: #8B5CF6;
-  --sysram-color: #38BDF8;
-  --cpu-color: #F59E0B;
-  --temp-color: #EF4444;
+  /* Hardware gauges */
+  --vram-color: #ff2d95;
+  --sysram-color: #00f0ff;
+  --cpu-color: #fcee09;
+  --temp-color: #ff2a4d;
 
-  /* Fonts */
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+  /* Cyber extras */
+  --cp-yellow: #fcee09;
+  --cp-cyan: #00f0ff;
+  --cp-red: #ff2a4d;
+  --cp-pink: #ff2d95;
+  --cp-green: #00ff9c;
+  --cp-void: #06060b;
+  --cut: 12px;             /* chamfer size for panels */
+  --cut-sm: 7px;           /* chamfer size for buttons / chips */
+  --ease-snap: cubic-bezier(0.2, 0.9, 0.1, 1);
+  --ease-glide: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* Spatial Dimensions */
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 10px;
-  --radius-xl: 14px;
+  /* Fonts (self-hosted via @fontsource) */
+  --font-sans: 'Rajdhani', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Share Tech Mono', 'Consolas', monospace;
+  --font-display: 'Orbitron', 'Rajdhani', sans-serif;
+
+  /* Radii — corners are cut, not rounded */
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 3px;
+  --radius-xl: 4px;
   --radius-full: 9999px;
 
-  /* Shadows & Atmospheric Ambient Glows */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
-  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.6);
-  --shadow-lg: 0 8px 28px rgba(0, 0, 0, 0.75);
-  --glow-amber: 0 0 24px rgba(245, 158, 11, 0.25);
-  --glow-violet: 0 0 24px rgba(139, 92, 246, 0.25);
-  --glow-green: 0 0 12px rgba(16, 185, 129, 0.35);
+  /* Shadows & glows */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.6);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.65);
+  --shadow-lg: 0 10px 34px rgba(0, 0, 0, 0.8);
+  --glow-amber: 0 0 22px rgba(252, 238, 9, 0.3);
+  --glow-violet: 0 0 22px rgba(0, 240, 255, 0.28);
+  --glow-green: 0 0 14px rgba(0, 255, 156, 0.4);
+  --glow-pink: 0 0 22px rgba(255, 45, 149, 0.35);
+  --glow-red: 0 0 18px rgba(255, 42, 77, 0.4);
 
   /* Layout */
-  --sidebar-width: 250px;
-  --sidebar-collapsed-width: 68px;
-  --topbar-height: 56px;
+  --sidebar-width: 252px;
+  --sidebar-collapsed-width: 70px;
+  --topbar-height: 58px;
+  --ticker-height: 28px;
 }

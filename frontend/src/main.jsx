@@ -1,6 +1,15 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import { FxProvider } from './fx/FxContext';
+
+import '@fontsource/rajdhani/latin-400.css';
+import '@fontsource/rajdhani/latin-500.css';
+import '@fontsource/rajdhani/latin-600.css';
+import '@fontsource/rajdhani/latin-700.css';
+import '@fontsource/share-tech-mono/latin-400.css';
+import '@fontsource/orbitron/latin-700.css';
+import '@fontsource/orbitron/latin-900.css';
 
 import './styles/tokens.css';
 import './styles/animations.css';
@@ -11,9 +20,15 @@ import './styles/command.css';
 import './styles/agents.css';
 import './styles/telemetry.css';
 import './styles/tasks.css';
+import './styles/cyber.css';
+import './styles/cyber-components.css';
+import './styles/responsive.css';
+import './styles/fx.css';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <App />
+    <FxProvider>
+      <App />
+    </FxProvider>
   </React.StrictMode>
 );

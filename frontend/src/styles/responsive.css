@@ -1,0 +1,51 @@
+/* ═══ Responsive layer: tablets and phones ═══ */
+.topbar-hamburger { display: none; width: 38px; height: 34px; flex-direction: column; justify-content: center; align-items: center; gap: 5px; border: 1px solid var(--border-active); background: rgba(0, 240, 255, 0.04); flex-shrink: 0; }
+.topbar-hamburger i { display: block; width: 18px; height: 2px; background: var(--cp-yellow); transition: transform 0.25s var(--ease-snap), width 0.25s; }
+.topbar-hamburger i:nth-child(2) { width: 12px; align-self: flex-start; margin-left: 10px; }
+.topbar-hamburger:hover i:nth-child(2) { width: 18px; }
+.sidebar-backdrop { display: none; }
+
+@media (max-width: 1180px) {
+  .telemetry-micro-ticker { display: none; }
+  .command-stage-trio { grid-template-columns: 1fr 1fr; }
+  .radial-gauges-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 900px) {
+  /* off-canvas navigation */
+  .topbar-hamburger { display: inline-flex; }
+  .sidebar, .sidebar.collapsed {
+    position: fixed; left: 0; top: 0; bottom: 0; width: min(290px, 86vw);
+    transform: translateX(-104%); transition: transform 0.38s var(--ease-glide); z-index: 9500;
+  }
+  .sidebar.mobile-open { transform: none; box-shadow: 0 0 70px rgba(0, 0, 0, 0.95); }
+  .sidebar-collapse-btn { display: none; }
+  .sidebar-backdrop { display: block; position: fixed; inset: 0; z-index: 9400; background: rgba(0, 0, 0, 0.62); backdrop-filter: blur(2px); opacity: 0; pointer-events: none; transition: opacity 0.3s; }
+  .sidebar-backdrop.show { opacity: 1; pointer-events: auto; }
+
+  /* top bar keeps only what matters */
+  .top-system-bar { padding: 0 10px; gap: 8px; }
+  .top-system-bar .topbar-btn:not(.fx-toggle), .cmd-k-trigger kbd { display: none; }
+  .view-breadcrumb .breadcrumb-root, .view-breadcrumb .breadcrumb-separator { display: none; }
+  .active-agent-badge { padding: 4px 8px; }
+
+  .content-viewport { padding: 14px 14px 18px; }
+
+  /* page grids stack */
+  .command-stage-trio, .transcript-content-grid, .council-dual-grid, .memory-vault-grid-layout,
+  .system-info-grid, .agent-cards-grid { grid-template-columns: 1fr; }
+  .radial-gauges-grid { grid-template-columns: repeat(2, 1fr); }
+  .agent-network-header-row { flex-direction: column; align-items: stretch; gap: 12px; }
+  .compact-topology-banner { width: 100%; }
+  .agent-network-toolbar, .toolbar-controls-right { flex-wrap: wrap; gap: 8px; }
+  .department-filter-pills { flex-wrap: wrap; }
+  .agent-graph-frame { height: clamp(420px, 70vh, 640px); }
+  .event-ticker .ticker-live { padding: 0 9px; }
+}
+
+@media (max-width: 520px) {
+  .radial-gauges-grid { grid-template-columns: 1fr; }
+  .section-main-title, .command-hero-title { letter-spacing: 0.06em; }
+  .handoff-bar-top { top: calc(50% - 80px); } .handoff-bar-bottom { top: calc(50% + 80px); }
+  .agent-graph-hint { display: none; }
+}

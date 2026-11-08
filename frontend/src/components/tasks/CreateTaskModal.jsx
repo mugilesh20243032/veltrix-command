@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Modal } from '../common';
+import { agentKey } from '../../utils/agentKey';
 
 export function CreateTaskModal({ isOpen, onClose, onCreateTask, agents = [] }) {
   const [title, setTitle] = useState('');
@@ -42,7 +43,7 @@ export function CreateTaskModal({ isOpen, onClose, onCreateTask, agents = [] }) 
           >
             {agents.length > 0 ? (
               agents.map(a => (
-                <option key={a.id || a.name} value={a.id || a.name}>
+                <option key={a.id || agentKey(a)} value={agentKey(a)}>
                   {a.name || a.id} ({a.department || 'Agent'})
                 </option>
               ))

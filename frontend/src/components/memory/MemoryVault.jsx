@@ -103,7 +103,7 @@ export function MemoryVault() {
                     </span>
                   </div>
                   <div className="memory-record-body">
-                    {m.content || m.claim}
+                    {String(m.content || m.claim || '').replace(/\[emotion:[^\]]*\]\s*/gi, '')}
                   </div>
                   <div className="memory-card-footer">
                     <span className="memory-verified-badge">✓ Verified Vector Claim</span>

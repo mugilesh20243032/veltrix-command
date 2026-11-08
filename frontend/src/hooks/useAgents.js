@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { api } from '../services/api';
+import { agentKey } from '../utils/agentKey';
 
 export function useAgents() {
   const [agents, setAgents] = useState([]);
@@ -34,7 +35,7 @@ export function useAgents() {
       const matchesDept = selectedDept === 'ALL' || (a.department && a.department.toLowerCase().includes(selectedDept.toLowerCase()));
       const matchesQuery = !searchQuery || 
         (a.name && a.name.toLowerCase().includes(searchQuery.toLowerCase())) ||
-        (a.id && a.id.toLowerCase().includes(searchQuery.toLowerCase())) ||
+        (agentKey(a).includes(searchQuery.toLowerCase())) ||
         (a.role && a.role.toLowerCase().includes(searchQuery.toLowerCase())) ||
         (a.capabilities && a.capabilities.some(c => c.toLowerCase().includes(searchQuery.toLowerCase())));
       return matchesDept && matchesQuery;

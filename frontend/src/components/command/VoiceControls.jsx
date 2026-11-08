@@ -81,7 +81,7 @@ export function VoiceControls({
             placeholder={
               isProcessing 
                 ? 'Processing neural command flow...'
-                : `Ask ${safeAgent.toUpperCase()} or type a command... (e.g. 'Route to Byte', 'GPU status')`
+                : `Ask ${safeAgent.toUpperCase()} or type a command...`
             }
             value={textInput}
             onChange={e => setTextInput(e.target.value)}
