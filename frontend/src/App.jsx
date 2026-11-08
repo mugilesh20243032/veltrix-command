@@ -132,13 +132,11 @@ export default function App() {
             <CyberPage key={activeTab}>
               <ErrorBoundary>
               {activeTab === 'command' && (
-                <CommandCenter 
+                <CommandCenter
                   connectedAgent={voice.connectedAgent}
-                  activeSpeaker={voice.activeSpeaker}
                   voiceState={voice.voiceState}
                   pipelineStage={voice.pipelineStage}
                   liveCaption={voice.liveCaption}
-                  highlightWordIdx={voice.highlightWordIdx}
                   messages={voice.messages}
                   toggleListening={voice.toggleListening}
                   stopSpeaking={voice.stopSpeaking}
@@ -147,9 +145,9 @@ export default function App() {
                   switchAgentHandoff={voice.switchAgentHandoff}
                   handleResetSession={voice.handleResetSession}
                   onOpenSttModal={() => setIsSttModalOpen(true)}
+                  onOpenAgents={() => setActiveTab('agents')}
+                  agents={agents}
                   agentCount={agents.length}
-                  events={events}
-                  onOpenLiveStream={() => setIsLiveStreamOpen(true)}
                   isAutoListenActive={voice.isAutoListenActive}
                   audioLevel={voice.audioLevel}
                 />

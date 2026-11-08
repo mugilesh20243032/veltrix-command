@@ -23,6 +23,7 @@ import './styles/telemetry.css';
 import './styles/tasks.css';
 import './styles/cyber.css';
 import './styles/cyber-components.css';
+import './styles/console.css';
 import './styles/responsive.css';
 import './styles/avatars.css';
 import './styles/fx.css';
