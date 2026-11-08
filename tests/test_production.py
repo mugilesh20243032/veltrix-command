@@ -28,8 +28,10 @@ def test_sandbox_path_jail_containment(sandbox):
     validated = sandbox.validate_path_jail(safe_path)
     assert validated == os.path.abspath(safe_path)
 
+    # an absolute path outside the workspace, in whichever form this OS uses ("C:\Windows" is only a filename on Linux)
+    outside = "C:\\Windows\\System32\\cmd.exe" if os.name == "nt" else "/etc/passwd"
     with pytest.raises(SecuritySandboxError):
-        sandbox.validate_path_jail("C:\\Windows\\System32\\cmd.exe")
+        sandbox.validate_path_jail(outside)
 
 def test_websocket_telemetry_endpoint():
     client = TestClient(app)

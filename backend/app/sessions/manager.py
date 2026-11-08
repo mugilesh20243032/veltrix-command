@@ -737,6 +737,14 @@ class SessionManager:
             if len(self._conversation_histories[session_id]) > 25:
                 self._conversation_histories[session_id] = self._conversation_histories[session_id][-25:]
 
+    def end_specialist_session(self, session_id: str, agent_key: str) -> bool:
+        """Drop one specialist's working session for a conversation. True if there was one."""
+        with self._lock:
+            removed = self._specialist_sessions.pop((session_id, agent_key.strip().lower()), None)
+            if self._active_specialist_keys.get(session_id) == agent_key.strip().lower():
+                self._active_specialist_keys.pop(session_id, None)
+            return removed is not None
+
     def reset_session(self, session_id: str):
         with self._lock:
             self._active_agents.pop(session_id, None)

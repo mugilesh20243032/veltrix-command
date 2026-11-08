@@ -107,4 +107,8 @@ export function pipelineStageOf(run) {
 
 export const TOOL_STATUS_LABEL = {
   running: 'RUNNING', ok: 'DONE', error: 'FAILED', unavailable: 'UNAVAILABLE', blocked: 'BLOCKED', degraded: 'PARTIAL',
+  needs_input: 'NEEDS INPUT', approval_required: 'AWAITING APPROVAL',
 };
+
+/** Tool states that mean the tool did not do its job (shown as a warning on the reply). */
+export const NOT_COMPLETED = ['error', 'unavailable', 'blocked', 'needs_input', 'approval_required'];

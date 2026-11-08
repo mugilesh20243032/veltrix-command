@@ -31,6 +31,14 @@ def clean_hub():
 
 # ── registry contract ─────────────────────────────────────────────────────────
 
+def test_utc_timestamps_written_with_a_trailing_z_can_be_read_back_on_any_python():
+    from backend.app.schemas.p18_contracts import validate_timezone_aware
+    for text in ("2026-11-08T17:17:17.642007Z", "2026-11-08T17:17:17z", "2026-11-08T17:17:17+00:00"):
+        assert validate_timezone_aware(text).utcoffset().total_seconds() == 0
+    with pytest.raises(ValueError):
+        validate_timezone_aware("2026-11-08T17:17:17")            # naive timestamps are still refused
+
+
 def test_every_ready_tool_has_a_handler_and_nothing_else_does():
     handlers = set(ToolExecutor().handlers)
     assert handlers == set(ready_tool_names())
@@ -50,9 +58,10 @@ def test_every_tool_an_agent_declares_is_registered():
     assert not unknown, unknown
 
 
-def test_write_and_destructive_tools_are_never_ready_without_a_reason_to_trust_them():
-    # Phase A has no approval flow yet, so no destructive tool may be ready.
-    assert [s.name for s in TOOLS.values() if s.kind == "destructive" and s.status == READY] == []
+def test_destructive_tools_can_only_be_ready_behind_an_approval():
+    for s in TOOLS.values():
+        if s.kind == "destructive" and s.status == READY:
+            assert s.needs_approval and s.approval_prompt, s.name
 
 
 # ── the hub ───────────────────────────────────────────────────────────────────
@@ -134,24 +143,26 @@ async def test_subscribers_only_receive_their_own_users_events():
 # ── executor events ───────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
-async def test_tool_calls_emit_started_then_finished_with_real_status():
+async def test_tool_calls_emit_started_then_finished_with_real_status(monkeypatch):
+    from backend.app.tools import registry
+    monkeypatch.setitem(registry.TOOLS, "ghost_scanner", registry._off("ghost_scanner", "Ghost scanner", "x", "Security", "Not built yet."))
     ex = ToolExecutor()
     with run_scope("u1") as run:
-        out = await ex.execute_agent_tools("shield", ["cipher_encryption_tool", "cyber_vulnerability_scanner", "no_such_tool"], "abc")
+        out = await ex.execute_agent_tools("shield", ["cipher_encryption_tool", "ghost_scanner", "no_such_tool"], "abc")
     tools = [e for e in hub.events_for(run.run_id, "u1") if e["type"].startswith("tool.")]
     assert [(e["type"], e["tool"]) for e in tools] == [
         ("tool.started", "cipher_encryption_tool"), ("tool.finished", "cipher_encryption_tool"),
-        ("tool.started", "cyber_vulnerability_scanner"), ("tool.finished", "cyber_vulnerability_scanner"),
+        ("tool.started", "ghost_scanner"), ("tool.finished", "ghost_scanner"),
         ("tool.started", "no_such_tool"), ("tool.finished", "no_such_tool"),
     ]
     finished = {e["tool"]: e for e in tools if e["type"] == "tool.finished"}
     assert finished["cipher_encryption_tool"]["status"] == "ok"
-    assert finished["cyber_vulnerability_scanner"]["status"] == "unavailable"
-    assert finished["cyber_vulnerability_scanner"]["summary"]            # says why, from the registry
+    assert finished["ghost_scanner"]["status"] == "unavailable"
+    assert finished["ghost_scanner"]["summary"]            # says why, from the registry
     assert finished["no_such_tool"]["status"] == "unavailable"
     assert all(isinstance(e["duration_ms"], int) for e in finished.values())
     assert tools[0]["call_id"] == tools[1]["call_id"] != tools[2]["call_id"]
-    assert out["cyber_vulnerability_scanner"]["status"] == "unavailable"
+    assert out["ghost_scanner"]["status"] == "unavailable"
 
 
 @pytest.mark.asyncio
@@ -248,9 +259,9 @@ def test_catalog_lists_every_agent_department_and_tool_from_the_registry(client)
     assert {t["name"] for t in body["tools"]} == set(TOOLS)
     shield = next(a for a in body["agents"] if a["key"] == "shield")
     by_name = {t["name"]: t for t in shield["tools"]}
-    assert by_name["cyber_vulnerability_scanner"]["status"] == "unavailable"
+    assert by_name["cyber_vulnerability_scanner"]["status"] == "ready"
     assert by_name["security_jail_checker"]["status"] == "ready"
-    assert shield["tool_count"] == 2 and shield["ready_tool_count"] == 1 and shield["fully_equipped"] is False
+    assert shield["tool_count"] == 2 and shield["ready_tool_count"] == 2 and shield["fully_equipped"] is True
     depts = {d["name"]: d for d in body["departments"]}
     assert set(depts) == {a["department"] for a in body["agents"]}
     assert all(d["verified"] is False for d in depts.values())          # nothing is verified until Phase C
@@ -312,15 +323,15 @@ def test_a_conversation_opens_a_run_and_returns_its_id(client, monkeypatch):
     assert events[0]["summary"] == "hash this please"
 
 
-def test_unavailable_tools_are_not_reported_as_having_run(client, monkeypatch):
+def test_tools_that_did_not_run_are_not_reported_as_having_run(client, monkeypatch):
     class FakeWorkflow:
         async def ainvoke(self, state):
-            out = await ToolExecutor().execute_agent_tools("shield", ["cipher_encryption_tool", "cyber_vulnerability_scanner"], "x")
+            out = await ToolExecutor().execute_agent_tools("shield", ["cipher_encryption_tool", "context_reset"], "x")
             return {"current_agent": "shield", "target_agent": "shield", "agent_response": "ok", "tool_outputs": out}
 
     import backend.app.agents.graph as graph
     monkeypatch.setattr(graph, "langgraph_agentic_workflow", FakeWorkflow())
     body = client.post("/api/conversations", json={"message": "scan", "session_id": "sess_unavail"}).json()
     assert body["tools_ran"] == ["cipher_encryption_tool"]
-    assert body["tools_unavailable"] == ["cyber_vulnerability_scanner"]
+    assert body["tools_unavailable"] == ["context_reset"]
     assert body["tools_executed"] == body["tools_ran"]

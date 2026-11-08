@@ -61,9 +61,9 @@ export const api = {
   searchKnowledge: (query = '') => request(`/api/knowledge?q=${encodeURIComponent(query)}`),
 
   // Agentic Workflow Orchestration
-  converse: (message, session_id, connected_agent, raw_transcript, run_id) => request('/api/conversations', {
+  converse: (message, session_id, connected_agent, raw_transcript, run_id, approved_tools) => request('/api/conversations', {
     method: 'POST',
-    body: JSON.stringify({ message, session_id, connected_agent, raw_transcript, run_id })
+    body: JSON.stringify({ message, session_id, connected_agent, raw_transcript, run_id, approved_tools })
   }),
 
   // Catalog (agents, departments, tools) and run history

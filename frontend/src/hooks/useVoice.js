@@ -86,6 +86,7 @@ export function useVoice({ hasGpu = false, onAfterProcess } = {}) {
   const [vadState, setVadState] = useState('IDLE');
   const [audioLevel, setAudioLevel] = useState(0); // 0.0 to 1.0 real-time reactive energy
   const [pipelineStage, setPipelineStage] = useState(1);
+  const [pendingApproval, setPendingApproval] = useState(null); // { query, sttMetadata, approvals: [{tool,label,kind,prompt,preview}] }
   const [liveCaption, setLiveCaption] = useState('VELTRIX Command Console ready for voice instructions.');
   const [highlightWordIdx, setHighlightWordIdx] = useState(-1);
   const [messages, setMessages] = useState([]);
@@ -396,7 +397,7 @@ export function useVoice({ hasGpu = false, onAfterProcess } = {}) {
     }
   }, [cleanupRecording, sessionId]);
 
-  const handleProcessInput = useCallback(async (transcriptText, sttMetadata = null) => {
+  const handleProcessInput = useCallback(async (transcriptText, sttMetadata = null, options = {}) => {
     primeAudioPlayer();
     if (!transcriptText || !transcriptText.trim()) return;
     const query = transcriptText.trim();
@@ -426,12 +427,18 @@ export function useVoice({ hasGpu = false, onAfterProcess } = {}) {
 
     // The run id is chosen here so the live event stream can be matched to this message before the reply arrives.
     const runId = `run_${(globalThis.crypto?.randomUUID?.() || `${Date.now()}${Math.random().toString(16).slice(2)}`).replace(/-/g, '').slice(0, 20)}`;
-    setMessages(prev => [...prev, { role: 'user', text: query, runId }]);
+    if (!options.resend) setMessages(prev => [...prev, { role: 'user', text: query, runId }]);
+    setPendingApproval(null);
 
     try {
       setPipelineStage(4);
       const rawTranscript = sttMetadata?.raw_transcript || query;
-      const data = await api.converse(query, sessionId, connectedAgent, rawTranscript, runId);
+      const data = await api.converse(query, sessionId, connectedAgent, rawTranscript, runId, options.approvedTools);
+
+      // Tools that did not run because they need the user's say-so: ask, and re-send with their approval if given.
+      if (Array.isArray(data.approvals_required) && data.approvals_required.length > 0) {
+        setPendingApproval({ query, sttMetadata, approvals: data.approvals_required });
+      }
 
       // If invoked via manual keyboard text typing, reflect manual input in trace
       if (!sttMetadata) {
@@ -492,6 +499,20 @@ export function useVoice({ hasGpu = false, onAfterProcess } = {}) {
       speakText(errorMsg, connectedAgent);
     }
   }, [sessionId, connectedAgent, speakText, cleanupRecording, onAfterProcess, primeAudioPlayer, stopSpeaking]);
+
+  /** The user's answer to an approval request. Approve re-sends the same request with those tools approved. */
+  const resolveApproval = useCallback(async (approve) => {
+    const pending = pendingApproval;
+    if (!pending) return;
+    setPendingApproval(null);
+    const names = pending.approvals.map((a) => a.label).join(', ');
+    if (!approve) {
+      setMessages((prev) => [...prev, { role: 'system', text: `Denied: ${names}. Nothing was run.` }]);
+      return;
+    }
+    setMessages((prev) => [...prev, { role: 'system', text: `Approved: ${names}` }]);
+    await handleProcessInput(pending.query, pending.sttMetadata, { approvedTools: pending.approvals.map((a) => a.tool), resend: true });
+  }, [pendingApproval, handleProcessInput]);
 
   const stopListeningLoop = useCallback(() => {
     isAutoListenRef.current = false;
@@ -962,6 +983,8 @@ export function useVoice({ hasGpu = false, onAfterProcess } = {}) {
     vadState,
     audioLevel,
     pipelineStage,
+    pendingApproval,
+    resolveApproval,
     liveCaption,
     highlightWordIdx,
     messages,

@@ -1,3 +1,4 @@
+import { NOT_COMPLETED } from '../../utils/runReducer';
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useRunEvents } from '../../hooks/useRunEvents';
@@ -34,7 +35,7 @@ export function RunProgressPopup({ compact = false, lingerMs = LINGER_MS }) {
   const name = (key) => agents.find((a) => a.key === key)?.name || (key ? key.charAt(0).toUpperCase() + key.slice(1) : '');
   const elapsed = run?.startedAt ? (running ? Math.max(0, now - Date.parse(run.startedAt)) : run.durationMs) : null;
   const trail = run ? [run.handoffs[0]?.from || null, ...run.handoffs.map((h) => h.to)].filter(Boolean) : [];
-  const failed = run ? run.tools.filter((t) => ['error', 'unavailable', 'blocked'].includes(t.status)).length : 0;
+  const failed = run ? run.tools.filter((t) => NOT_COMPLETED.includes(t.status)).length : 0;
   const currentTool = run?.tools.filter((t) => t.status === 'running').slice(-1)[0];
 
   let headline = 'WORKING';

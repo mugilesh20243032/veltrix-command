@@ -37,6 +37,49 @@ Not in Phase A (still to do):
 - `tool.progress` is real but coarse (a message per tool; measured steps arrive with the Phase B tools).
 - Nothing is marked `verified` until Phase C.
 
+## Phase B status (built and verified live, not yet department-verified)
+
+All 60 registered tools now have a real implementation; none is simulated, and every agent is fully equipped
+(`/api/catalog`: 38 of 38 agents). Departments are still `verified: false` until Phase C measures them.
+
+How each group works (see `backend/app/tools/impl/`):
+- **Drafting** (`documents.py`): the model writes, the tool validates and saves a real file. Stubs under 60 words, CSS
+  with imports/remote urls/unbalanced braces, and SVG with scripts/events/links are rejected or stripped.
+- **Judgement** (`analysis.py`): retrieval + model, then checked against the evidence. Fact-check verdicts must cite
+  real result numbers; bias, ethics and red-team findings are kept only if their quote appears in the text; geopolitical
+  risk factors must cite sources. Citations come from what the fetched page declares, not from the model.
+- **Engineering** (`engineering.py`): read-only shell allowlist (no pipes, jailed paths), pytest and pipeline runners
+  (approval required), `ast`-based code review, secret/risky-call scan plus OSV.dev lookups for pinned dependencies,
+  route listing from FastAPI's OpenAPI schema.
+- **Finance** (`finance.py`): exact `Decimal` arithmetic on the user's figures; prices from Finnhub (needs the user's own
+  free key, otherwise the tool says so).
+- **Media** (`media.py`): WAV tones/chords/sweeps and rule-based MIDI generated from parameters; FFT analysis of WAV
+  files (a generated 523 Hz tone is analysed back as 523 Hz); image inspection with Pillow.
+- **Operations** (`operations.py`): real task creation, Phoenix recovery, session reset, per-user OKRs in Postgres.
+
+Safety changes made alongside:
+- **Approval flow**: `test_runner`, `pipeline_executor`, `context_reset`, `agent_restart` do not run until the user
+  approves (modal in the UI; the request is re-sent with `approved_tools`). Destructive tools cannot be registered
+  without an approval requirement.
+- **Path jail** was a prefix match that also allowed the whole app directory; it is now real containment inside the
+  workspace (symlinks resolved).
+- **SSRF guard** on every tool that fetches a URL: private, loopback and link-local addresses are refused.
+- **Search** no longer returns a made-up placeholder result when nothing is found.
+- **Tool selector** reads descriptions from the registry. The old hand-written 8-entry dict gave every other tool the
+  description "Domain-specific execution tool", so the model could not choose them.
+
+Known limits (honest):
+- The judgement tools use the local 3B model. Guards stop invented quotes/sources, but the model can still misjudge
+  (it once cited "Eiffel Tower (Paris, Texas)" as support) or narrate a correct tool result wrongly. Phase C measures this.
+- A tool that is skipped can still be *described* as done by the model ("Let's reset the context" when nothing ran).
+  Run summaries and `tools_ran` show the truth; a reply-level guard is a Phase C item.
+- Market prices need `FINNHUB_API_KEY`. Stooq now returns 404 and was removed. Wikimedia refuses this client; set
+  `HTTP_USER_AGENT` to include contact details (no browser spoofing).
+- Neo4j (knowledge graph) is offline in this environment, so `knowledge_graph_query` reports unavailable.
+- Image generation is SVG drawn by the model, not a diffusion model; audio is a tone generator, not a music model.
+- Test/pipeline runners execute project code with the app's privileges (time and file-size limits only). A real
+  sandbox (container per run) is needed before this runs for other people.
+
 ## One source of truth (applies to every phase)
 
 ```

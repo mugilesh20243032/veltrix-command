@@ -1,3 +1,4 @@
+import { NOT_COMPLETED } from '../../utils/runReducer';
 import React, { useState } from 'react';
 import { useRunEvents } from '../../hooks/useRunEvents';
 import { ToolActivity } from './ToolActivity';
@@ -10,7 +11,7 @@ export function RunSummary({ runId }) {
   const run = runs[runId];
   if (!run || run.tools.length === 0) return null;
 
-  const failed = run.tools.filter((t) => ['error', 'unavailable', 'blocked'].includes(t.status)).length;
+  const failed = run.tools.filter((t) => NOT_COMPLETED.includes(t.status)).length;
   const label = `${run.tools.length} tool${run.tools.length === 1 ? '' : 's'}`;
   return (
     <div className="run-summary">

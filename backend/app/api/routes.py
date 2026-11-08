@@ -155,13 +155,33 @@ def get_pending_handoff(session_id: str):
         "pending_handoff": pending.dict() if pending else None
     }
 
+def _approved_tools(payload) -> list:
+    """Tool names the user approved for this request. Only strings, bounded, from the request body."""
+    raw = payload.get("approved_tools") if isinstance(payload, dict) else None
+    return [t for t in raw if isinstance(t, str) and len(t) < 64][:10] if isinstance(raw, list) else []
+
+
+def _approvals_required(tool_outputs) -> list:
+    """Tools that did not run because they need the user's approval first."""
+    if not isinstance(tool_outputs, dict):
+        return []
+    from backend.app.tools.registry import get_spec
+    out = []
+    for name, result in tool_outputs.items():
+        if isinstance(result, dict) and result.get("status") == "approval_required":
+            spec = get_spec(name)
+            out.append({"tool": name, "label": spec.label if spec else name, "kind": spec.kind if spec else "write",
+                        "prompt": result.get("approval_prompt", ""), "preview": result.get("preview", "")})
+    return out
+
+
 def _split_tool_outputs(tool_outputs):
     """(tools that really ran, tools that were requested but unavailable). An unavailable tool did not run."""
     if not isinstance(tool_outputs, dict):
         return [], []
     ran, unavailable = [], []
     for name, result in tool_outputs.items():
-        (unavailable if isinstance(result, dict) and result.get("status") == "unavailable" else ran).append(name)
+        (unavailable if isinstance(result, dict) and result.get("status") in ("unavailable", "approval_required", "needs_input", "blocked") else ran).append(name)
     return ran, unavailable
 
 
@@ -229,7 +249,7 @@ async def accept_specialist_handoff(payload: Dict[str, Any], principal: Principa
     }
 
     with run_scope(_run_owner(principal), session_id, payload.get("run_id"), agent=agent_session.agent_key,
-                   summary=f"Connect to {agent_session.agent_key}") as run:
+                   summary=f"Connect to {agent_session.agent_key}", approved=_approved_tools(payload)) as run:
         final_state = await langgraph_agentic_workflow.ainvoke(initial_state)
         run.agent = str(final_state.get("current_agent") or agent_session.agent_key).lower()
 
@@ -260,6 +280,7 @@ async def accept_specialist_handoff(payload: Dict[str, Any], principal: Principa
         "tools_ran": tools_ran,
         "tools_executed": tools_ran,
         "tools_unavailable": tools_unavailable,
+        "approvals_required": _approvals_required(tool_outputs),
         "agent_thinking": final_state.get("agent_thinking", f"Activated specialist session for {agent_name}."),
         "agent_session_id": agent_session.session_id,
         "inherited_task": agent_session.original_request
@@ -326,7 +347,7 @@ async def converse_with_maya(payload: Dict[str, Any], session: Session = Depends
     }
 
     with run_scope(_run_owner(principal), session_id, payload.get("run_id"), agent=current_connected,
-                   summary=user_input) as run:
+                   summary=user_input, approved=_approved_tools(payload)) as run:
         final_state = await langgraph_agentic_workflow.ainvoke(initial_state)
         run.agent = str(final_state.get("current_agent") or current_connected).lower()
 
@@ -373,6 +394,7 @@ async def converse_with_maya(payload: Dict[str, Any], session: Session = Depends
         "tools_ran": tools_ran,
         "tools_executed": tools_ran,
         "tools_unavailable": tools_unavailable,
+        "approvals_required": _approvals_required(tool_outputs),
         "agent_thinking": final_state.get("agent_thinking", "Analyzing domain context and evaluating conversation memory."),
         "pending_handoff": pending_handoff.model_dump() if pending_handoff else None,
         "agent_session_id": active_agent_session.session_id if active_agent_session else None,

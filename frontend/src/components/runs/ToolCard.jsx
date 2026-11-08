@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { TOOL_STATUS_LABEL } from '../../utils/runReducer';
 
-const ICON = { running: '', ok: '✓', error: '✕', unavailable: '⊘', blocked: '!', degraded: '~' };
+const ICON = { running: '', ok: '✓', error: '✕', unavailable: '⊘', blocked: '!', degraded: '~', needs_input: '?', approval_required: '⏸' };
 
 /** Re-renders on an interval while `active`, so running timers tick. */
 export function useNow(active, intervalMs = 250) {

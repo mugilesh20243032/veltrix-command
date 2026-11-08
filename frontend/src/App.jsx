@@ -18,6 +18,7 @@ import { FxLayer } from './fx/FxLayer';
 import { HandoffOverlay } from './components/cyber/HandoffOverlay';
 import { EventTicker } from './components/cyber/EventTicker';
 import { RunProgressPopup } from './components/runs/RunProgressPopup';
+import { ApprovalModal } from './components/runs/ApprovalModal';
 import { useRunEvents } from './hooks/useRunEvents';
 
 import { useWebSocket } from './hooks/useWebSocket';
@@ -236,6 +237,7 @@ export default function App() {
       {/* 6. GLOBAL FX OVERLAY + BOOT SCREEN */}
       <HandoffOverlay connectedAgent={voice.connectedAgent} agents={agents} handoff={handoffEvent} />
       <RunProgressPopup compact={activeTab === 'command'} />
+      <ApprovalModal pending={voice.pendingApproval} onResolve={voice.resolveApproval} />
       <FxLayer />
       {!booted && <BootSequence agentCount={agents.length} socketConnected={isConnected} onComplete={finishBoot} />}
     </div>

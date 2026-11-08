@@ -57,14 +57,11 @@ def test_departments_are_complete_ordered_and_coloured(catalog):
         assert d["ready_tool_count"] <= d["tool_count"]
 
 
-def test_catalog_marks_real_and_unavailable_tools_honestly(catalog):
-    by_agent = {a["key"]: a for a in catalog["agents"]}
-    # these agents had only fake tools before Phase A; they must not claim to be equipped
-    for key in ("forge", "pixel", "sonic", "finley", "ledger", "phoenix", "muse", "story", "writer", "sage"):
-        assert by_agent[key]["ready_tool_count"] == 0, key
-        assert by_agent[key]["fully_equipped"] is False, key
-    # Warren keeps one real tool (web-sourced market search); his portfolio analyzer is still unavailable
-    assert by_agent["warren"]["ready_tool_count"] == 1 and by_agent["warren"]["fully_equipped"] is False
-    # and these are backed by real tools
-    for key in ("echo", "nova", "pulse", "orbit", "historian", "scout", "open"):
-        assert by_agent[key]["fully_equipped"] is True, key
+def test_every_agent_is_fully_equipped_with_real_tools(catalog):
+    for a in catalog["agents"]:
+        assert a["tool_count"] > 0 and a["fully_equipped"] is True, a["key"]
+        assert all(t["status"] == "ready" and t["reason"] == "" for t in a["tools"]), a["key"]
+    assert all(d["ready_tool_count"] == d["tool_count"] for d in catalog["departments"])
+    # tools that execute code or reset state tell the UI to ask first
+    needs = {t["name"] for t in catalog["tools"] if t["needs_approval"]}
+    assert needs == {"test_runner", "pipeline_executor", "context_reset", "agent_restart"}

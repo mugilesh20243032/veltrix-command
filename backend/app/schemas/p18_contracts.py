@@ -23,8 +23,9 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 def validate_timezone_aware(v: Any) -> datetime:
     """Ensure datetime is timezone-aware and normalized/convertible."""
     if isinstance(v, str):
-        # Support ISO 8601 strings
-        dt = datetime.fromisoformat(v)
+        # Support ISO 8601 strings. Pydantic writes UTC as "...Z", which Python < 3.11 (our Docker image) cannot parse.
+        text = v.strip()
+        dt = datetime.fromisoformat(text[:-1] + "+00:00" if text[-1:] in ("Z", "z") else text)
     elif isinstance(v, datetime):
         dt = v
     else:

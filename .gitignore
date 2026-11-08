@@ -23,7 +23,8 @@ frontend/dist/
 ai_org.db
 *.db
 qdrant_data/
-models/
+# ML model weights live in ./models at the repo root. Anchored so it does not also hide backend/app/models (the schema).
+/models/
 downloads/
 workspace/
 documents/*_doc_*.txt

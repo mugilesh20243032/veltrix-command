@@ -27,16 +27,20 @@ class ToolSpec:
     status: str = READY
     reason: str = ""            # why it is unavailable / what is needed
     needs_approval: bool = False
+    approval_prompt: str = ""   # what the user is shown before approving
 
     def public(self) -> dict:
         return asdict(self)
 
 
-def _ready(name, label, description, category, kind=READ, needs_approval=False) -> ToolSpec:
-    return ToolSpec(name, label, description, category, kind, READY, "", needs_approval)
+def _ready(name, label, description, category, kind=READ, needs_approval=False, approval_prompt="") -> ToolSpec:
+    assert not needs_approval or approval_prompt, f"{name}: a tool that needs approval must say what it will do"
+    assert kind != DESTRUCTIVE or needs_approval, f"{name}: a destructive tool must need approval"
+    return ToolSpec(name, label, description, category, kind, READY, "", needs_approval, approval_prompt)
 
 
 def _off(name, label, description, category, reason, kind=READ) -> ToolSpec:
+    """Declare a tool that has no honest implementation yet. (None at present: every tool below is implemented.)"""
     return ToolSpec(name, label, description, category, kind, UNAVAILABLE, reason, False)
 
 
@@ -54,7 +58,7 @@ _SPECS: List[ToolSpec] = [
     _ready("social_trend_analyzer", "Trend search", "Searches the web for what is trending on a topic.", "Research"),
     _ready("osint_recon_tool", "Open-source search", "Searches the open web about a subject.", "Research"),
     _ready("source_analyzer", "Source quality", "Rates how trustworthy a source domain is.", "Research"),
-    _ready("stock_market_lookup", "Market search", "Searches the web for a ticker's price and metrics (search snippets, not a market data feed).", "Finance"),
+    _ready("stock_market_lookup", "Market quote", "Latest quote for tickers written in capitals (Finnhub, needs a free FINNHUB_API_KEY); otherwise a web search.", "Finance"),
     # ── Memory & knowledge (real) ────────────────────────────────────────────────────────────────────────────
     _ready("memory_retriever", "Memory recall", "Semantic recall over this agent's stored memories.", "Memory"),
     _ready("audit_memory_retriever", "Memory recall", "Semantic recall over this agent's stored memories.", "Memory"),
@@ -64,73 +68,77 @@ _SPECS: List[ToolSpec] = [
     _ready("system_telemetry", "System telemetry", "Reads live CPU, memory and GPU readings.", "System"),
     _ready("system_health_audit", "Health audit", "Reads live CPU, memory and GPU readings.", "System"),
     _ready("node_health_checker", "Node health", "Reads live CPU, memory and GPU readings.", "System"),
-    _ready("vram_quantization_analyzer", "GPU / VRAM check", "Reads live GPU and VRAM state and CUDA availability.", "System"),
+    _ready("vram_quantization_analyzer", "GPU / VRAM check", "Use only when the request is about GPU, VRAM, CUDA, GPU memory or graphics hardware: reads live GPU and VRAM state and CUDA availability.", "System"),
     _ready("event_listener", "Event log", "Reads the most recent system events.", "System"),
-    _ready("agent_search", "Agent lookup", "Finds the agent whose routing keywords match a request.", "System"),
+    _ready("agent_search", "Agent lookup", "Use only for finding which registered specialist agent matches a request.", "System"),
     _ready("ast_code_sandbox", "Code sandbox", "Runs Python in an isolated sandbox with limits.", "Engineering", kind=WRITE),
     _ready("security_jail_checker", "Path jail check", "Checks that a path stays inside the allowed workspace.", "Security"),
     _ready("cipher_encryption_tool", "Hash", "Computes a SHA-256 hash of the input.", "Security"),
     _ready("db_schema_inspector", "Schema inspector", "Lists the application's database tables and columns.", "Engineering"),
 
-    # ── Unavailable: no honest implementation yet ────────────────────────────────────────────────────────────
-    _off("doc_gen", "Document writer", "Drafts a document and saves it as a file.", "Documents",
-         "Needs real drafting from the model plus a file writer; the old version only saved the prompt.", WRITE),
-    _off("technical_doc_gen", "Technical writer", "Drafts technical documentation.", "Documents",
-         "Same as the document writer.", WRITE),
-    _off("press_release_gen", "Press release writer", "Drafts a press release.", "Documents",
-         "Same as the document writer.", WRITE),
-    _off("architecture_blueprint_gen", "Architecture blueprint", "Drafts an architecture document.", "Documents",
-         "Same as the document writer.", WRITE),
-    _off("visual_asset_synth", "Image generator", "Creates an image.", "Creative",
-         "No image generation backend is configured.", WRITE),
-    _off("audio_synth_engine", "Audio synthesiser", "Generates audio.", "Creative", "No audio synthesis backend.", WRITE),
-    _off("music_composition_synth", "Music composer", "Composes music.", "Creative", "No composition backend."),
-    _off("frequency_analyzer", "Frequency analyser", "Analyses an audio file's spectrum.", "Creative",
-         "Needs an audio file input and an FFT implementation."),
-    _off("narrative_generator", "Story engine", "Plans a narrative.", "Creative", "Needs real generation, not a template."),
-    _off("image_metadata_analyzer", "Image inspector", "Reads image properties.", "Creative", "Needs an image file input."),
-    _off("system_shell", "Shell", "Runs a shell command in a sandbox.", "Engineering",
-         "Commands are only validated, never executed; needs a sandboxed runner and an approval step.", DESTRUCTIVE),
-    _off("pipeline_executor", "Pipeline runner", "Runs a build pipeline.", "Engineering", "No pipeline backend.", DESTRUCTIVE),
-    _off("test_runner", "Test runner", "Runs a project's tests and reports results.", "Engineering",
-         "Needs a sandboxed runner for a user-selected project."),
-    _off("code_review_tool", "Code review", "Reviews code with static analysis.", "Engineering",
-         "Needs static analysis tooling (ruff, bandit) wired in."),
-    _off("cyber_vulnerability_scanner", "Vulnerability scan", "Scans dependencies and code for known issues.", "Security",
-         "Needs pip-audit / bandit wired in."),
-    _off("css_glassmorphic_gen", "Style generator", "Generates CSS.", "Engineering", "Needs real generation."),
-    _off("api_mesh_inspector", "API inspector", "Lists the API routes and their health.", "Engineering",
-         "Previously returned only a fixed label."),
-    _off("task_dispatcher", "Task dispatcher", "Queues a task for an agent.", "Operations",
-         "Not connected to the task queue.", WRITE),
-    _off("task_repair", "Task repair", "Starts a recovery for a failed task.", "Operations",
-         "Not connected to the recovery engine.", WRITE),
-    _off("context_reset", "Context reset", "Resets an agent's working context.", "Operations",
-         "No context reset exists.", DESTRUCTIVE),
-    _off("agent_restart", "Agent restart", "Restarts an agent.", "Operations", "No restart exists.", DESTRUCTIVE),
-    _off("knowledge_graph_query", "Knowledge graph", "Queries the knowledge graph.", "Memory",
-         "Graph store is not queried by this tool yet."),
-    _off("citation_manager", "Citations", "Formats citations from verified sources.", "Research",
-         "Needs real source records."),
-    _off("fact_checker", "Fact checker", "Checks a claim against retrieved sources.", "Research",
-         "Needs retrieval plus a comparison step; the old version always answered VERIFIED."),
-    _off("contradiction_detector", "Contradiction finder", "Finds conflicts between sources.", "Research",
-         "Needs a real comparison step."),
-    _off("critical_evaluation_suite", "Red-team review", "Stress-tests an answer.", "Research", "Needs a real evaluation step."),
-    _off("ai_ethics_verifier", "Ethics check", "Checks content against a safety policy.", "Safety", "Needs a real classifier."),
-    _off("bias_detector", "Bias check", "Checks text for bias.", "Safety", "Needs a real classifier."),
-    _off("financial_portfolio_analyzer", "Portfolio analysis", "Analyses a portfolio.", "Finance",
-         "Needs holdings input and a market data source."),
-    _off("wealth_budget_calculator", "Budget calculator", "Plans a budget from the user's figures.", "Finance",
-         "Needs user figures and real arithmetic."),
-    _off("audit_ledger_verifier", "Ledger audit", "Verifies a ledger.", "Finance", "Needs a ledger input."),
-    _off("okr_tracker", "OKR tracker", "Tracks goals and progress.", "Strategy", "Needs stored goals per user."),
-    _off("geopolitical_risk_analyzer", "Risk analysis", "Assesses geopolitical risk.", "World",
-         "Needs real sources; the old version always answered LOW."),
+    # ── Drafting & creative (the model writes, the tool validates and saves a real file) ─────────────────────────
+    _ready("doc_gen", "Document writer", "Drafts a document with the language model and saves it as a Markdown file.", "Documents", WRITE),
+    _ready("technical_doc_gen", "Technical writer", "Drafts technical documentation and saves it as a Markdown file.", "Documents", WRITE),
+    _ready("press_release_gen", "Press release writer", "Drafts a press release and saves it as a Markdown file.", "Documents", WRITE),
+    _ready("architecture_blueprint_gen", "Architecture blueprint", "Drafts an architecture document and saves it as a Markdown file.", "Documents", WRITE),
+    _ready("narrative_generator", "Story engine", "Plans a narrative (premise, characters, acts, opening scene) and saves it.", "Creative", WRITE),
+    _ready("css_glassmorphic_gen", "Style generator", "Writes a CSS stylesheet from a description; rejects unsafe or broken CSS.", "Engineering", WRITE),
+    _ready("visual_asset_synth", "Vector illustrator", "Use whenever the user asks to draw, sketch or illustrate something: draws an SVG illustration (sanitised: no scripts or external references). Not a photographic image.", "Creative", WRITE),
+    _ready("audio_synth_engine", "Tone generator", "Generates a WAV file of tones, chords, sweeps or noise from frequencies and duration.", "Creative", WRITE),
+    _ready("music_composition_synth", "Music composer", "Composes a short rule-based piece (chords + melody) as a MIDI file.", "Creative", WRITE),
+    _ready("frequency_analyzer", "Frequency analyser", "Analyses a WAV file: dominant frequencies, spectral centroid, band energy, loudness.", "Creative"),
+    _ready("image_metadata_analyzer", "Image inspector", "Reads an image file: size, format, EXIF and dominant colours.", "Creative"),
+
+    # ── Engineering & security ───────────────────────────────────────────────────────────────────────────────────
+    _ready("system_shell", "Shell (read-only)", "Runs one allow-listed read-only command inside the workspace, without a shell.", "Engineering"),
+    _ready("test_runner", "Test runner", "Runs pytest on a project in the workspace and reports pytest's own counts.", "Engineering", WRITE,
+           needs_approval=True, approval_prompt="Run the project's tests. This executes the project's code on this machine."),
+    _ready("pipeline_executor", "Pipeline runner", "Runs the steps listed in veltrix.pipeline.json (python -m pytest/compileall/unittest only).", "Engineering", WRITE,
+           needs_approval=True, approval_prompt="Run the build pipeline steps defined in the project. This executes the project's code."),
+    _ready("code_review_tool", "Code review", "Static analysis of Python code: complexity, unused imports, risky patterns, syntax errors. Executes nothing.", "Engineering"),
+    _ready("cyber_vulnerability_scanner", "Vulnerability scan", "Finds committed secrets and risky calls, and checks pinned Python packages against OSV.dev.", "Security"),
+    _ready("api_mesh_inspector", "API inspector", "Lists this application's real HTTP and WebSocket routes.", "Engineering"),
+
+    # ── Research & judgement (retrieval + model, checked against the evidence) ───────────────────────────────────
+    _ready("fact_checker", "Fact checker", "Searches the web for a claim and reports whether the sources support it, with citations.", "Research"),
+    _ready("contradiction_detector", "Contradiction finder", "Finds statements that cannot all be true (model judgement; indices verified).", "Research"),
+    _ready("critical_evaluation_suite", "Red-team review", "Flags unsupported claims and logic gaps; every finding must quote the text.", "Research"),
+    _ready("citation_manager", "Citations", "Fetches real pages and formats IEEE and APA citations from what they declare.", "Research"),
+    _ready("ai_ethics_verifier", "Ethics review", "Flags harmful, deceptive, discriminatory or privacy-exposing wording; findings must quote the text.", "Safety"),
+    _ready("bias_detector", "Bias review", "Flags stereotypes, one-sided framing and loaded language; findings must quote the text.", "Safety"),
+    _ready("geopolitical_risk_analyzer", "Risk briefing", "Summarises risk factors from current news sources; every factor must cite sources.", "World"),
+    _ready("knowledge_graph_query", "Knowledge graph", "Queries the Neo4j knowledge graph for matching nodes.", "Memory"),
+
+    # ── Finance & planning (real arithmetic on the user's figures) ───────────────────────────────────────────────
+    _ready("financial_portfolio_analyzer", "Portfolio analysis", "Prices holdings you list (US tickers), then reports value, weights and concentration.", "Finance"),
+    _ready("wealth_budget_calculator", "Budget calculator", "Compares your income and expenses with a 50/30/20 plan.", "Finance"),
+    _ready("audit_ledger_verifier", "Ledger check", "Verifies debits equal credits and flags empty, duplicate or negative rows.", "Finance"),
+    _ready("okr_tracker", "OKR tracker", "Stores your objectives and key results and tracks progress.", "Strategy", WRITE),
+
+    # ── Operations ───────────────────────────────────────────────────────────────────────────────────────────────
+    _ready("task_dispatcher", "Task dispatcher", "Creates a task in the task centre, optionally assigned to a named agent.", "Operations", WRITE),
+    _ready("task_repair", "Task repair", "Asks Phoenix to run its recovery strategy on a failed or stuck task.", "Operations", WRITE),
+    _ready("context_reset", "Context reset", "Use when the user asks to reset, clear or start over this conversation: clears its history and specialist sessions.", "Operations", DESTRUCTIVE,
+           needs_approval=True, approval_prompt="Clear this conversation's memory (history, pending handoffs and specialist sessions). It cannot be undone."),
+    _ready("agent_restart", "Agent restart", "Ends a specialist's working session so it starts fresh.", "Operations", DESTRUCTIVE,
+           needs_approval=True, approval_prompt="End the specialist's current working session in this conversation. It starts fresh on the next request."),
 ]
 
 TOOLS: Dict[str, ToolSpec] = {s.name: s for s in _SPECS}
 assert len(TOOLS) == len(_SPECS), "duplicate tool name in registry"
+
+
+def selector_description(name: str) -> str:
+    """How a tool is described to the model that decides which tools to run: the registry's own text, never a copy."""
+    spec = TOOLS.get(name)
+    if spec is None:
+        return "Not a registered tool; never select it."
+    extra = []
+    if spec.needs_approval:
+        extra.append("Needs the user's approval before it runs.")
+    if spec.status != READY:
+        extra.append(f"Currently unavailable: {spec.reason}")
+    return " ".join([spec.description, *extra])
 
 
 def get_spec(name: str) -> Optional[ToolSpec]:

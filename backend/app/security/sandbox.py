@@ -22,7 +22,7 @@ class CommandSandbox:
     - Workspace path jail containment
     """
     def __init__(self, workspace_dir: str = None):
-        self.workspace_dir = os.path.abspath(workspace_dir or os.path.join(os.getcwd(), "workspace"))
+        self.workspace_dir = os.path.abspath(workspace_dir or os.environ.get("WORKSPACE_DIR") or os.path.join(os.getcwd(), "workspace"))
         if not os.path.exists(self.workspace_dir):
             os.makedirs(self.workspace_dir, exist_ok=True)
 
@@ -52,10 +52,17 @@ class CommandSandbox:
             raise SecuritySandboxError(f"Syntax error in code provided for sandboxed execution: {e}")
 
     def validate_path_jail(self, target_path: str) -> str:
-        """Ensures file access remains within the allowed workspace directory jail."""
-        abs_target = os.path.abspath(target_path)
-        if not abs_target.startswith(self.workspace_dir) and not abs_target.startswith(os.path.abspath(os.getcwd())):
+        """Ensures file access stays inside the workspace. Symlinks are resolved, and containment is checked by
+        path components, so a sibling such as '<workspace>_evil' or a '../' escape is rejected."""
+        base = os.path.realpath(self.workspace_dir)
+        candidate = target_path if os.path.isabs(target_path) else os.path.join(base, target_path)
+        resolved = os.path.realpath(candidate)
+        try:
+            inside = os.path.commonpath([base, resolved]) == base
+        except ValueError:      # different drives on Windows
+            inside = False
+        if not inside:
             raise SecuritySandboxError(f"Path traversal blocked: target path '{target_path}' is outside the authorized workspace jail.")
-        return abs_target
+        return resolved
 
 global_security_sandbox = CommandSandbox()

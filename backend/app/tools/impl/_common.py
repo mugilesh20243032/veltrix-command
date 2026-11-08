@@ -1,0 +1,229 @@
+"""Shared pieces for the tool implementations: model calls that cannot silently fake, strict path and URL guards."""
+import asyncio
+import contextvars
+import ipaddress
+import json
+import os
+import re
+import socket
+from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
+
+
+class ToolUnavailable(Exception):
+    """A real tool could not do its job right now (model offline, service unreachable). Reported as 'unavailable'."""
+
+
+class ToolNeedsInput(Exception):
+    """The user has not given the tool what it needs. Reported as 'needs_input' with what to provide."""
+
+
+class ToolBlocked(Exception):
+    """The request was refused by a safety rule. Reported as 'blocked'."""
+
+
+# The tool call currently executing in this task, so a tool can report progress without knowing its own id.
+_current_call: contextvars.ContextVar[Optional[Dict[str, str]]] = contextvars.ContextVar("veltrix_tool_call", default=None)
+
+
+def report_progress(message: str, step: Optional[int] = None, total: Optional[int] = None) -> None:
+    """Tell the UI what the tool is doing right now. No-op outside a run."""
+    call = _current_call.get()
+    if call:
+        from backend.app.events import run_events
+        run_events.emit("tool.progress", call_id=call["call_id"], tool=call["tool"], message=message, step=step, total=total)
+
+
+# ── the language model ───────────────────────────────────────────────────────────────────────────────────────
+
+def get_llm():
+    from backend.app.services.llm_provider import global_llm_provider
+    return global_llm_provider
+
+
+async def ask_model(prompt: str, system: str = "", temperature: float = 0.2, max_tokens: int = 1100) -> str:
+    """One model call. If the provider served its canned fallback (model down), that is NOT an answer: raise."""
+    llm = get_llm()
+    before = getattr(llm, "fallback_count", 0)
+    text = await llm.generate(prompt, system, temperature, max_tokens)
+    if getattr(llm, "fallback_count", 0) != before:
+        raise ToolUnavailable("The language model is not responding, so this analysis cannot be produced right now.")
+    text = (text or "").strip()
+    if not text:
+        raise ToolUnavailable("The language model returned nothing.")
+    return text
+
+
+def _first_json_object(text: str) -> Optional[dict]:
+    start = text.find("{")
+    while start != -1:
+        depth = 0
+        for i in range(start, len(text)):
+            ch = text[i]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    try:
+                        value = json.loads(text[start:i + 1])
+                        if isinstance(value, dict):
+                            return value
+                    except ValueError:
+                        pass
+                    break
+        start = text.find("{", start + 1)
+    return None
+
+
+async def ask_json(prompt: str, system: str = "", attempts: int = 2, **kw) -> dict:
+    """Ask for a JSON object; retry once with a reminder. Malformed output is a failure, not a guess."""
+    last = ""
+    for attempt in range(attempts):
+        reminder = "" if attempt == 0 else "\n\nYour previous reply was not valid JSON. Reply with ONLY one JSON object."
+        last = await ask_model(prompt + reminder, system, **kw)
+        data = _first_json_object(last)
+        if data is not None:
+            return data
+    raise ToolUnavailable("The language model did not return a usable structured answer.")
+
+
+def normalize(text: str) -> str:
+    return re.sub(r"\s+", " ", (text or "").lower()).strip()
+
+
+def quote_is_grounded(quote: str, source: str) -> bool:
+    """True when the model's quoted evidence really appears in the text it was given."""
+    q = normalize(quote).strip(" .\"'")
+    return len(q) >= 6 and q in normalize(source)
+
+
+# ── files ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+def workspace_dir() -> str:
+    from backend.app.security.sandbox import global_security_sandbox
+    return global_security_sandbox.workspace_dir
+
+
+def documents_dir() -> str:
+    path = os.path.abspath(os.environ.get("DOCUMENTS_DIR") or os.path.join(os.getcwd(), "documents"))
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def _contained(base: str, target: str) -> Optional[str]:
+    base = os.path.realpath(base)
+    resolved = os.path.realpath(target if os.path.isabs(target) else os.path.join(base, target))
+    try:
+        return resolved if os.path.commonpath([base, resolved]) == base else None
+    except ValueError:
+        return None
+
+
+def resolve_readable(path: str) -> str:
+    """A path the user named, accepted only inside the workspace or the documents folder."""
+    if not path or not path.strip():
+        raise ToolNeedsInput("Tell me which file or folder (inside the workspace) to use.")
+    for base in (workspace_dir(), documents_dir()):
+        resolved = _contained(base, path.strip())
+        if resolved:
+            return resolved
+    raise ToolBlocked(f"'{path}' is outside the workspace; tools may only read files inside it.")
+
+
+def resolve_in_workspace(path: str = "") -> str:
+    from backend.app.security.sandbox import SecuritySandboxError, global_security_sandbox
+    try:
+        return global_security_sandbox.validate_path_jail(path or ".")
+    except SecuritySandboxError as exc:
+        raise ToolBlocked(str(exc)) from exc
+
+
+_PATH_TOKEN = re.compile(r"""(?<![\w/.-])((?:\.{0,2}/)?[\w.\-]+(?:/[\w.\-]+)*(?:\.\w{1,6}|/))(?![\w/-])""")
+
+
+def find_path_token(query: str, must_exist: bool = True) -> Optional[str]:
+    """The first thing in a sentence that looks like a path and exists in the workspace/documents."""
+    for match in _PATH_TOKEN.finditer(query or ""):
+        token = match.group(1)
+        if "." not in token and "/" not in token:
+            continue
+        for base in (workspace_dir(), documents_dir()):
+            candidate = _contained(base, token)
+            if candidate and (not must_exist or os.path.exists(candidate)):
+                return candidate
+    return None
+
+
+def save_document(agent_key: str, label: str, ext: str, content: str, subdir: str = "") -> Dict[str, Any]:
+    import time
+    folder = os.path.join(documents_dir(), subdir) if subdir else documents_dir()
+    os.makedirs(folder, exist_ok=True)
+    safe = re.sub(r"[^a-z0-9_]+", "_", f"{agent_key}_{label}".lower()).strip("_")
+    filename = f"{safe}_{int(time.time())}.{ext}"
+    path = os.path.join(folder, filename)
+    mode = "wb" if isinstance(content, (bytes, bytearray)) else "w"
+    with open(path, mode, **({} if mode == "wb" else {"encoding": "utf-8"})) as fh:
+        fh.write(content)
+    return {"file_created": path, "filename": os.path.join(subdir, filename) if subdir else filename}
+
+
+# ── the network ──────────────────────────────────────────────────────────────────────────────────────────────
+
+def assert_public_url(url: str) -> str:
+    """Refuse URLs that point inside our own network (databases, the model server, cloud metadata): an agent
+    must not be turned into a way to reach internal services."""
+    parsed = urlparse(url if "://" in url else f"https://{url}")
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ToolBlocked("Only http and https web addresses can be fetched.")
+    try:
+        infos = socket.getaddrinfo(parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80))
+    except socket.gaierror as exc:
+        raise ToolUnavailable(f"Could not resolve {parsed.hostname}.") from exc
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
+            raise ToolBlocked(f"{parsed.hostname} resolves to a private network address; fetching it is not allowed.")
+    return parsed.geturl()
+
+
+_URL = re.compile(r"https?://[^\s<>\"')\]]+", re.I)
+
+
+def find_urls(text: str) -> List[str]:
+    return [u.rstrip(".,;") for u in _URL.findall(text or "")]
+
+
+def user_agent() -> str:
+    """Who we say we are. Set HTTP_USER_AGENT to include your contact details (some sites, e.g. Wikimedia, require it)."""
+    return os.environ.get("HTTP_USER_AGENT") or "VELTRIX/1.0 (research assistant)"
+
+
+async def http_get_text(url: str, timeout: float = 10.0, max_bytes: int = 600_000, headers: Optional[dict] = None) -> str:
+    import httpx
+    async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, headers={"User-Agent": user_agent(), **(headers or {})}) as client:
+        response = await client.get(url)
+        response.raise_for_status()
+        return response.text[:max_bytes]
+
+
+async def http_post_json(url: str, payload: dict, timeout: float = 15.0) -> dict:
+    import httpx
+    async with httpx.AsyncClient(timeout=timeout, headers={"User-Agent": user_agent()}) as client:
+        response = await client.post(url, json=payload)
+        response.raise_for_status()
+        return response.json()
+
+
+async def real_search(query: str, limit: int = 6, category: str = "general") -> List[Dict[str, Any]]:
+    """Web search results that have a URL and text. An empty list means nothing was found."""
+    from backend.app.services.search_service import global_search_service
+    try:
+        results = await asyncio.to_thread(global_search_service.search, query, category, limit)
+    except Exception as exc:  # noqa: BLE001
+        raise ToolUnavailable(f"Web search is not reachable: {exc}") from exc
+    return [r for r in results if r.get("url") and (r.get("snippet") or r.get("title"))][:limit]
+
+
+def cite_sources(results: List[Dict[str, Any]]) -> List[Dict[str, str]]:
+    return [{"title": r.get("title", ""), "url": r.get("url", "")} for r in results]

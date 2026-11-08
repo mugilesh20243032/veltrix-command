@@ -1,6 +1,5 @@
 import os
 import asyncio
-import contextvars
 import logging
 import time
 from typing import Dict, Any, List, Optional
@@ -8,27 +7,18 @@ from datetime import datetime, timezone
 
 from backend.app.events import run_events
 from backend.app.tools.registry import TOOLS, READY, get_spec
+from backend.app.tools.impl import _common
+from backend.app.tools.impl._common import ToolBlocked, ToolNeedsInput, ToolUnavailable, report_progress  # noqa: F401  (re-exported)
 
 logger = logging.getLogger(__name__)
-
-# The tool call currently executing in this task, so a handler can report progress without knowing its own id.
-_current_call: contextvars.ContextVar[Optional[Dict[str, str]]] = contextvars.ContextVar("veltrix_tool_call", default=None)
-
-
-def report_progress(message: str, step: Optional[int] = None, total: Optional[int] = None) -> None:
-    """Called from inside a tool handler to tell the UI what it is doing. No-op outside a run."""
-    call = _current_call.get()
-    if call:
-        run_events.emit("tool.progress", call_id=call["call_id"], tool=call["tool"], message=message,
-                        step=step, total=total)
-
 
 # Handler status -> the status the UI shows.
 _EVENT_STATUS = {
     "success": "ok", "ok": "ok", "executed": "ok", "completed": "ok", "no_memory": "ok",
     "degraded": "degraded", "partial_success": "degraded",
     "blocked": "blocked", "violation": "blocked", "security_violation": "blocked",
-    "unavailable": "unavailable",
+    "unavailable": "unavailable", "needs_input": "needs_input", "approval_required": "approval_required",
+    "no_results": "ok",
     "error": "error",
 }
 
@@ -47,6 +37,22 @@ def summarize_result(result: Dict[str, Any]) -> str:
         return _short(result.get("reason") or "Tool is not available yet.")
     if status == "error":
         return _short(result.get("error") or "Tool failed.")
+    if status == "needs_input":
+        return _short(result.get("message") or "More information is needed.")
+    if status == "approval_required":
+        return _short(result.get("approval_prompt") or "Waiting for your approval.")
+    if result.get("verdict"):
+        return _short(f"Verdict: {str(result['verdict']).replace('_', ' ')}")
+    if isinstance(result.get("findings_count"), int):
+        return f"{result['findings_count']} finding{'' if result['findings_count'] == 1 else 's'}"
+    if isinstance(result.get("code_findings"), list):
+        return f"{len(result['code_findings'])} code finding(s), {len(result.get('vulnerable_dependencies', []))} vulnerable package(s)"
+    if isinstance(result.get("totals"), dict) and "files_reviewed" in result:
+        return f"{result['files_reviewed']} file(s) reviewed, {sum(result['totals'].values())} finding(s)"
+    if isinstance(result.get("counts"), dict) and result.get("outcome"):
+        return _short(f"{result['outcome'].replace('_', ' ')}: " + ", ".join(f"{v} {k}" for k, v in result["counts"].items()))
+    if isinstance(result.get("quotes"), list):
+        return f"{len(result['quotes'])} quote(s)"
     if result.get("note") and status in ("degraded", "blocked"):
         return _short(result["note"])
     if result.get("reason") and status == "blocked":
@@ -74,34 +80,75 @@ class ToolExecutor:
     and a tool name that is not in the registry is reported as unavailable too (never as a success).
     """
     def __init__(self):
+        from backend.app.tools.impl import analysis, documents, engineering, finance, media, operations
         self.handlers = {
-            "agent_search": self._tool_agent_search,
-            "memory_retriever": self._tool_memory_retriever,
-            "audit_memory_retriever": self._tool_audit_memory_retriever,
-            "system_health_audit": self._tool_system_telemetry,
-            "system_telemetry": self._tool_system_telemetry,
-            "node_health_checker": self._tool_system_telemetry,
-            "event_listener": self._tool_event_listener,
-            "ast_code_sandbox": self._tool_ast_code_sandbox,
-            "db_schema_inspector": self._tool_db_schema_inspector,
-            "vram_quantization_analyzer": self._tool_vram_quantization_analyzer,
-            "security_jail_checker": self._tool_security_jail_checker,
-            "cipher_encryption_tool": self._tool_cipher_encryption_tool,
-            "stock_market_lookup": self._tool_stock_market_lookup,
-            "arxiv_paper_search": self._tool_arxiv_paper_search,
-            "arxiv_search": self._tool_arxiv_paper_search,
+            # research & web
+            "web_search": self._tool_web_search,
+            "live_news_aggregator": self._tool_live_news_aggregator,
+            "social_trend_analyzer": self._tool_social_trend_analyzer,
+            "osint_recon_tool": self._tool_osint_recon_tool,
             "emerging_tech_scanner": self._tool_emerging_tech_scanner,
             "deep_search": self._tool_deep_search,
             "page_reader": self._tool_page_reader,
             "browser_automation": self._tool_browser_automation,
             "scraper": self._tool_browser_automation,
+            "arxiv_paper_search": self._tool_arxiv_paper_search,
+            "arxiv_search": self._tool_arxiv_paper_search,
             "source_analyzer": self._tool_source_analyzer,
+            "fact_checker": analysis.fact_checker,
+            "contradiction_detector": analysis.contradiction_detector,
+            "critical_evaluation_suite": analysis.critical_evaluation_suite,
+            "citation_manager": analysis.citation_manager,
+            "ai_ethics_verifier": analysis.ai_ethics_verifier,
+            "bias_detector": analysis.bias_detector,
+            "geopolitical_risk_analyzer": analysis.geopolitical_risk_analyzer,
+            # memory & knowledge
+            "memory_retriever": self._tool_memory_retriever,
+            "audit_memory_retriever": self._tool_audit_memory_retriever,
             "knowledge_retriever": self._tool_knowledge_retriever,
             "knowledge_writer": self._tool_knowledge_writer,
-            "web_search": self._tool_web_search,
-            "live_news_aggregator": self._tool_live_news_aggregator,
-            "social_trend_analyzer": self._tool_social_trend_analyzer,
-            "osint_recon_tool": self._tool_osint_recon_tool,
+            "knowledge_graph_query": analysis.knowledge_graph_query,
+            # system
+            "system_health_audit": self._tool_system_telemetry,
+            "system_telemetry": self._tool_system_telemetry,
+            "node_health_checker": self._tool_system_telemetry,
+            "vram_quantization_analyzer": self._tool_vram_quantization_analyzer,
+            "event_listener": self._tool_event_listener,
+            "agent_search": self._tool_agent_search,
+            "security_jail_checker": self._tool_security_jail_checker,
+            "cipher_encryption_tool": self._tool_cipher_encryption_tool,
+            "db_schema_inspector": self._tool_db_schema_inspector,
+            "ast_code_sandbox": self._tool_ast_code_sandbox,
+            # engineering
+            "system_shell": engineering.system_shell,
+            "test_runner": engineering.test_runner,
+            "pipeline_executor": engineering.pipeline_executor,
+            "code_review_tool": engineering.code_review_tool,
+            "cyber_vulnerability_scanner": engineering.cyber_vulnerability_scanner,
+            "api_mesh_inspector": engineering.api_mesh_inspector,
+            # drafting & creative
+            "doc_gen": documents.draft_document,
+            "technical_doc_gen": documents.draft_document,
+            "press_release_gen": documents.draft_document,
+            "architecture_blueprint_gen": documents.draft_document,
+            "narrative_generator": documents.draft_document,
+            "css_glassmorphic_gen": documents.generate_css,
+            "visual_asset_synth": documents.generate_svg,
+            "audio_synth_engine": media.audio_synth_engine,
+            "music_composition_synth": media.music_composition_synth,
+            "frequency_analyzer": media.frequency_analyzer,
+            "image_metadata_analyzer": media.image_metadata_analyzer,
+            # finance & planning
+            "stock_market_lookup": finance.stock_market_lookup,
+            "financial_portfolio_analyzer": finance.financial_portfolio_analyzer,
+            "wealth_budget_calculator": finance.wealth_budget_calculator,
+            "audit_ledger_verifier": finance.audit_ledger_verifier,
+            "okr_tracker": operations.okr_tracker,
+            # operations
+            "task_dispatcher": operations.task_dispatcher,
+            "task_repair": operations.task_repair,
+            "context_reset": operations.context_reset,
+            "agent_restart": operations.agent_restart,
         }
 
     # ── dispatch ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -122,23 +169,45 @@ class ToolExecutor:
         started = time.monotonic()
 
         handler = self.handlers.get(tool_name)
+        ctx = run_events.current_run()
         if spec is None or spec.status != READY or handler is None:
             result = self._unavailable_result(tool_name, spec.reason if spec else "This tool is not registered.")
+        elif spec.needs_approval and tool_name not in (ctx.approved if ctx else frozenset()):
+            result = self._approval_result(spec, task_input)
+            run_events.emit("approval.requested", call_id=call_id, tool=tool_name, label=label, agent=agent_key,
+                            kind=spec.kind, prompt=spec.approval_prompt, input_summary=_short(task_input, 160))
         else:
-            token = _current_call.set({"call_id": call_id, "tool": tool_name})
+            token = _common._current_call.set({"call_id": call_id, "tool": tool_name})
             try:
                 logger.info(f"[{agent_key.upper()}] Executing tool: {tool_name}")
                 result = await handler(agent_key, tool_name, task_input)
+            except ToolNeedsInput as e:
+                result = {"status": "needs_input", "tool": tool_name, "message": str(e),
+                          "note": f"The '{tool_name}' tool did not run because it needs more information from the user: {e}"}
+            except ToolBlocked as e:
+                result = {"status": "blocked", "tool": tool_name, "reason": str(e),
+                          "note": f"The '{tool_name}' tool refused this request: {e}"}
+            except ToolUnavailable as e:
+                result = self._unavailable_result(tool_name, str(e))
             except Exception as e:
                 logger.error(f"[{agent_key.upper()}] Tool execution error ({tool_name}): {e}")
                 result = {"status": "error", "tool": tool_name, "error": str(e)}
             finally:
-                _current_call.reset(token)
+                _common._current_call.reset(token)
 
         run_events.emit("tool.finished", call_id=call_id, tool=tool_name, label=label, agent=agent_key,
                         status=_EVENT_STATUS.get(str(result.get("status")), "ok"),
                         duration_ms=int((time.monotonic() - started) * 1000), summary=summarize_result(result))
         return result
+
+    @staticmethod
+    def _approval_result(spec, task_input: str) -> Dict[str, Any]:
+        return {
+            "status": "approval_required", "tool": spec.name, "approval_prompt": spec.approval_prompt,
+            "preview": f"{spec.label}: {_short(task_input, 160)}",
+            "note": f"The '{spec.name}' tool has NOT run: it needs the user's explicit approval first. Tell the user "
+                    f"what it will do ({spec.approval_prompt}) and that they can approve it. Do not claim it ran.",
+        }
 
     @staticmethod
     def _unavailable_result(tool_name: str, reason: str) -> Dict[str, Any]:
@@ -180,12 +249,14 @@ class ToolExecutor:
     async def _tool_browser_automation(self, agent_key: str, tool_name: str, query: str) -> Dict[str, Any]:
         from backend.app.services.browser_service import global_browser_service
         report_progress("Opening the page")
+        _common.assert_public_url(query.strip())
         res = await global_browser_service.extract_page_text(query)
         return {"status": "success", "tool": tool_name, "url": query, "extraction": res}
 
     async def _tool_page_reader(self, agent_key: str, tool_name: str, query: str) -> Dict[str, Any]:
         from backend.app.services.browser_service import global_browser_service
         report_progress("Reading the page")
+        _common.assert_public_url(query.strip())
         res = await global_browser_service.extract_page_text(query)
         content_preview = res.get("extracted_text", "")[:1500] if isinstance(res, dict) else str(res)[:1500]
         return {"status": "success", "tool": tool_name, "url": query, "content": content_preview}
@@ -208,13 +279,6 @@ class ToolExecutor:
         from backend.app.research.engine import global_research_engine
         quality = global_research_engine.classify_source_quality(query)
         return {"status": "success", "tool": tool_name, "source": query, "quality_level": quality}
-
-    async def _tool_stock_market_lookup(self, agent_key: str, tool_name: str, query: str) -> Dict[str, Any]:
-        from modules.search_module import SearchModule
-        report_progress("Searching for market data")
-        result_json = SearchModule().search(f"{query} stock price market cap financial metrics")
-        return {"status": "success", "tool": tool_name, "ticker_query": query, "source": "web search snippets",
-                "market_signals": result_json[:500]}
 
     async def _tool_memory_retriever(self, agent_key: str, tool_name: str, query: str) -> Dict[str, Any]:
         """Semantic recall over this agent's stored memories. Returns memories only for a genuine

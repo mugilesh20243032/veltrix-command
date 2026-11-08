@@ -21,6 +21,10 @@ services:
       - LLM_BASE_URL=${LLM_BASE_URL:-http://ollama:11434/v1}
       - LLM_MODEL=${LLM_MODEL:-qwen2.5:3b}
       - MODELS_DIR=/models
+      - WORKSPACE_DIR=/workspace
+      - FINNHUB_API_KEY=${FINNHUB_API_KEY:-}
+      - HTTP_USER_AGENT=${HTTP_USER_AGENT:-}
+      - DOCUMENTS_DIR=/documents
       - AUTH_MODE=${AUTH_MODE:-off}
       - SECRET_KEY=${SECRET_KEY:-autonomous_ai_org_secret_key_change_in_production}
       - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}

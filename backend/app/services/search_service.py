@@ -194,15 +194,6 @@ class SearchService:
         if results:
             return results
 
-        return [
-            {
-                "title": f"Search Query: {query}",
-                "url": f"https://duckduckgo.com/?q={urllib.parse.quote(query)}",
-                "snippet": f"Open-source search fallback indexed query '{query}'. Instant local search completed with 0 API keys required.",
-                "source": "Local Search Dispatcher",
-                "published_date": None,
-                "score": 1.0
-            }
-        ]
+        return []   # nothing found is reported as nothing found, never as a made-up result
 
 global_search_service = SearchService()

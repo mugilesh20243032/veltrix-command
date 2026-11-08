@@ -719,22 +719,9 @@ async def subagent_tool_classifier_node(state: AgenticState) -> AgenticState:
             state["tool_execution_plan"] = "Execute live GPU/VRAM hardware telemetry tool and synthesize natural response."
             return state
 
-    # Tool semantic descriptions to guide the tool classifier
-    TOOL_DESCRIPTIONS = {
-        "vram_quantization_analyzer": "Use ONLY when the user's request explicitly concerns GPU, VRAM, CUDA, GPU memory, GPU utilization, video memory, graphics hardware, or hardware telemetry.",
-        "ast_code_sandbox": "Use for evaluating, executing, syntax checking, or testing Python/AST code snippets in a sandbox environment.",
-        "cyber_vulnerability_scanner": "Use for scanning endpoints, code, or systems for security vulnerabilities and CVEs.",
-        "stock_market_lookup": "Use for looking up live stock ticker quotes, market prices, and financial performance.",
-        "arxiv_paper_search": "Use for searching scientific and AI research papers on arXiv.",
-        "deep_search": "Use for comprehensive deep web search and citation research.",
-        "web_search": "Use for searching current web information.",
-        "agent_search": "Use ONLY for finding registered specialist agents across VELTRIX roster."
-    }
-
-    tool_desc_lines = []
-    for t in available_tools:
-        desc = TOOL_DESCRIPTIONS.get(t, "Domain-specific execution tool.")
-        tool_desc_lines.append(f"- {t}: {desc}")
+    # The model chooses among the agent's tools using the registry's own descriptions (the single source of truth).
+    from backend.app.tools.registry import selector_description
+    tool_desc_lines = [f"- {t}: {selector_description(t)}" for t in available_tools]
     tool_desc_text = "\n".join(tool_desc_lines)
 
     system_prompt = (
