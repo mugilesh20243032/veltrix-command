@@ -43,6 +43,9 @@ class SessionManager:
         self._turn_counters: Dict[str, int] = {}
         # trajectory_id -> deterministic creation sequence counter
         self._trajectory_seq_counters: Dict[str, int] = {}
+        # sessions whose turn counter has been reconciled with persisted trajectories
+        self._seeded_sessions: set = set()
+        self._seed_lock = threading.Lock()
 
     # --- Property views for backwards compatibility ---
     @property
@@ -560,6 +563,26 @@ class SessionManager:
                 logger.info(f"💡 [CLARIFICATION RESOLVED] Session '{session_id}' ({k}): Updated objective with '{answer}'")
 
     # --- Trajectory Tracing (Learning-Ready) ---
+    def _ensure_seeded(self, session_id: str) -> None:
+        """Resume turn numbering after a restart. Trajectory ids are '<session>_t<turn>' and the turn counter
+        is in memory, so a reused session id (e.g. 'anon_session') would restart at turn 1 and collide with
+        rows already stored. Read the highest persisted turn once per session and continue after it."""
+        if session_id in self._seeded_sessions:
+            return
+        with self._seed_lock:
+            if session_id in self._seeded_sessions:
+                return
+            try:
+                from backend.app.persistence.service import global_trajectory_persistence
+                persisted = global_trajectory_persistence.max_turn_for_session(session_id)
+            except Exception as exc:
+                logger.warning(f"Turn-counter seeding skipped for '{session_id}': {exc}")
+                persisted = 0
+            with self._lock:
+                if persisted and self._turn_counters.get(session_id, 0) <= persisted:
+                    self._turn_counters[session_id] = persisted + 1
+                self._seeded_sessions.add(session_id)
+
     def record_trajectory_event(
         self,
         session_id: str,
@@ -581,6 +604,7 @@ class SessionManager:
         intent: Optional[str] = None,
         **kwargs
     ) -> TrajectoryEvent:
+        self._ensure_seeded(session_id)
         with self._lock:
             turn_id = self._turn_counters.get(session_id, 1)
             traj_key = f"{session_id}_t{turn_id}"
@@ -635,6 +659,7 @@ class SessionManager:
             return list(self._trajectory_events.get(session_id, []))
 
     def advance_turn(self, session_id: str) -> int:
+        self._ensure_seeded(session_id)
         with self._lock:
             curr = self._turn_counters.get(session_id, 0) + 1
             self._turn_counters[session_id] = curr
@@ -652,6 +677,7 @@ class SessionManager:
         and triggers downstream P1.8 persistence and asynchronous evaluation dispatch.
         Guarantees no duplicate trajectory.completed events.
         """
+        self._ensure_seeded(session_id)
         turn_id = self._turn_counters.get(session_id, 1)
         eff_traj_id = trajectory_id or f"{session_id}_t{turn_id}"
 
@@ -719,6 +745,7 @@ class SessionManager:
             self._conversation_histories.pop(session_id, None)
             self._trajectory_events.pop(session_id, None)
             self._turn_counters.pop(session_id, None)
+            self._seeded_sessions.discard(session_id)
             # Remove specialist sessions matching session_id
             keys_to_remove = [k for k in self._specialist_sessions.keys() if k[0] == session_id]
             for k in keys_to_remove:

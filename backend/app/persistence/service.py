@@ -57,6 +57,21 @@ class TrajectoryPersistenceService:
     def get_session(self) -> Session:
         return self._session_factory()
 
+    def max_turn_for_session(self, session_id: str) -> int:
+        """Highest turn number already persisted for a session (0 if none or the database is unreachable).
+        Used to resume turn numbering after a restart instead of colliding with stored trajectories."""
+        from sqlalchemy import func, select
+        from backend.app.models.entities_p18 import TrajectoryEventRecord
+        try:
+            with self.get_session() as db:
+                value = db.execute(
+                    select(func.max(TrajectoryEventRecord.turn_id)).where(TrajectoryEventRecord.session_id == session_id)
+                ).scalar()
+            return int(value or 0)
+        except Exception as exc:
+            logger.warning("Could not read persisted turn for session '%s' (%s); numbering starts fresh.", session_id, exc)
+            return 0
+
     def persist_event_sync(self, event: Any, sequence_number: Optional[int] = None) -> Optional[TrajectoryEventRecord]:
         """
         Synchronously persist a TrajectoryEvent and its Outbox entry.
