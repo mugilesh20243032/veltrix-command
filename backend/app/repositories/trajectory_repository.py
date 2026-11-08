@@ -6,6 +6,7 @@ Data access layer for persistent trajectories and trajectory_events.
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.app.models.entities_p18 import (
@@ -51,6 +52,7 @@ class TrajectoryRepository:
         now = utc_now()
         eff_started = started_at or now
 
+        created = False
         if record is None:
             record = TrajectoryRecord(
                 trajectory_id=trajectory_id,
@@ -73,8 +75,19 @@ class TrajectoryRepository:
                 created_at=now,
                 updated_at=now,
             )
-            self.session.add(record)
-        else:
+            try:
+                # SAVEPOINT: a lost insert race must not poison the caller's transaction
+                with self.session.begin_nested():
+                    self.session.add(record)
+                    self.session.flush()
+                created = True
+            except IntegrityError:
+                # Another writer created this trajectory between our read and our insert
+                # (e.g. guard.started / guard.completed persisted concurrently). Use theirs.
+                record = self.session.get(TrajectoryRecord, trajectory_id)
+                if record is None:
+                    raise
+        if not created:
             if status is not None:
                 record.status = status
             if completed_at is not None:
