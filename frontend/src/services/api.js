@@ -61,10 +61,15 @@ export const api = {
   searchKnowledge: (query = '') => request(`/api/knowledge?q=${encodeURIComponent(query)}`),
 
   // Agentic Workflow Orchestration
-  converse: (message, session_id, connected_agent, raw_transcript) => request('/api/conversations', {
+  converse: (message, session_id, connected_agent, raw_transcript, run_id) => request('/api/conversations', {
     method: 'POST',
-    body: JSON.stringify({ message, session_id, connected_agent, raw_transcript })
+    body: JSON.stringify({ message, session_id, connected_agent, raw_transcript, run_id })
   }),
+
+  // Catalog (agents, departments, tools) and run history
+  getCatalog: () => request('/api/catalog'),
+  listRuns: (limit = 20) => request(`/api/runs?limit=${limit}`),
+  getRunEvents: (run_id, after = 0) => request(`/api/runs/${encodeURIComponent(run_id)}/events?after=${after}`),
 
   setConnectedAgent: (session_id, connected_agent) => request('/api/conversations/agent', {
     method: 'POST',

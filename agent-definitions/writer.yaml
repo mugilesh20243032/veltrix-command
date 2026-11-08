@@ -20,3 +20,6 @@ routing_keywords:
 - documentation
 - user guide
 - api docs
+presentation:
+  avatar: {"gender": "m", "skin": 0, "hair": "short", "hairColor": "#3a2a1c", "facial": "none", "eye": "#00ff9c", "jacket": "#1f2a22", "brow": "flat", "acc": ["glasses", "scarf"]}
+  browser_voice: {"gender": "male", "voiceKeywords": ["george", "david", "male"], "pitch": 0.96, "rate": 0.98}

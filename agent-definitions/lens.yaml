@@ -20,3 +20,6 @@ routing_keywords:
 - aesthetic
 - typography
 - color scheme
+presentation:
+  avatar: {"gender": "f", "skin": 2, "hair": "bob", "hairColor": "#0c0c12", "facial": "none", "eye": "#00ff9c", "jacket": "#0f2a22", "brow": "raised", "acc": ["monocle"]}
+  browser_voice: {"gender": "female", "voiceKeywords": ["aria", "female", "zira"], "pitch": 1.04, "rate": 1.0}

@@ -68,3 +68,6 @@ routing_keywords:
 - gpu specs
 - hardware status
 - hardware diagnostics
+presentation:
+  avatar: {"gender": "m", "skin": 0, "hair": "mohawk", "hairColor": "#00ff9c", "facial": "none", "eye": "#00ff9c", "jacket": "#0f2a1f", "brow": "raised", "acc": ["visor"]}
+  browser_voice: {"gender": "male", "voiceKeywords": ["guy", "david", "male"], "pitch": 0.98, "rate": 1.02}

@@ -21,3 +21,6 @@ routing_keywords:
 - stock performance
 - financial market
 - equities
+presentation:
+  avatar: {"gender": "m", "skin": 1, "hair": "slick", "hairColor": "#c8ccd6", "facial": "stubble", "eye": "#00f0ff", "jacket": "#12161f", "brow": "flat", "acc": ["tie"]}
+  browser_voice: {"gender": "male", "voiceKeywords": ["guy", "christopher", "male", "google us english male"], "pitch": 0.9, "rate": 0.95}

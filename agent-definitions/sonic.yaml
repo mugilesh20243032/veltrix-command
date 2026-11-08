@@ -22,3 +22,6 @@ routing_keywords:
 - stt
 - whisper
 - voice model
+presentation:
+  avatar: {"gender": "m", "skin": 4, "hair": "short", "hairColor": "#0c0c12", "facial": "none", "eye": "#4d7cff", "jacket": "#12183a", "brow": "raised", "acc": ["headset"]}
+  browser_voice: {"gender": "male", "voiceKeywords": ["guy", "christopher", "male"], "pitch": 1.02, "rate": 1.02}

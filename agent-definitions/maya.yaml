@@ -52,3 +52,6 @@ routing_keywords:
 - council
 
 
+presentation:
+  avatar: {"gender": "f", "skin": 1, "hair": "long", "hairColor": "#2a1b4a", "facial": "none", "eye": "#fcee09", "jacket": "#14141f", "brow": "raised", "acc": ["halo"]}
+  browser_voice: {"gender": "female", "voiceKeywords": ["jenny", "aria", "zira", "google us english female", "female", "samantha", "victoria"], "pitch": 1.05, "rate": 0.98}

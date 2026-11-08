@@ -19,3 +19,6 @@ routing_keywords:
 - kpi
 - analytics
 - reporting
+presentation:
+  avatar: {"gender": "m", "skin": 2, "hair": "short", "hairColor": "#9aa0ad", "facial": "none", "eye": "#00f0ff", "jacket": "#1a1f2e", "brow": "flat", "acc": ["glasses", "tie"]}
+  browser_voice: {"gender": "male", "voiceKeywords": ["david", "guy"], "pitch": 0.92, "rate": 0.96}

@@ -2,7 +2,7 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { api, API_BASE } from '../services/api';
 import { WS_BASE } from '../services/websocket';
 import { authHeaders, withToken } from '../services/config';
-import { AGENT_VOICE_PROFILES } from '../config/ui';
+import { browserVoiceFor } from '../services/catalogStore';
 
 export function cleanTextForSpeech(text) {
   if (!text) return '';
@@ -48,7 +48,7 @@ export function selectAgentVoice(agentKey = 'maya') {
   const voices = window.speechSynthesis.getVoices();
   if (!voices || voices.length === 0) return null;
 
-  const profile = AGENT_VOICE_PROFILES[agentKey.toLowerCase()] || AGENT_VOICE_PROFILES.maya;
+  const profile = browserVoiceFor(agentKey);
   const isFemale = profile.gender === 'female';
   const maleNames = ['guy', 'david', 'christopher', 'eric', 'mark', 'george', 'stefan', 'paul', 'james'];
   const femaleNames = ['zira', 'jenny', 'aria', 'sarah', 'ana', 'samantha', 'victoria', 'karen', 'catherine', 'hazel', 'susan', 'female'];
@@ -424,12 +424,14 @@ export function useVoice({ hasGpu = false, onAfterProcess } = {}) {
       });
     }
 
-    setMessages(prev => [...prev, { role: 'user', text: query }]);
+    // The run id is chosen here so the live event stream can be matched to this message before the reply arrives.
+    const runId = `run_${(globalThis.crypto?.randomUUID?.() || `${Date.now()}${Math.random().toString(16).slice(2)}`).replace(/-/g, '').slice(0, 20)}`;
+    setMessages(prev => [...prev, { role: 'user', text: query, runId }]);
 
     try {
       setPipelineStage(4);
       const rawTranscript = sttMetadata?.raw_transcript || query;
-      const data = await api.converse(query, sessionId, connectedAgent, rawTranscript);
+      const data = await api.converse(query, sessionId, connectedAgent, rawTranscript, runId);
 
       // If invoked via manual keyboard text typing, reflect manual input in trace
       if (!sttMetadata) {
@@ -471,7 +473,7 @@ export function useVoice({ hasGpu = false, onAfterProcess } = {}) {
       const rawReply = data.message;
       let replyText = typeof rawReply === 'string' ? rawReply : (rawReply ? (typeof rawReply === 'object' ? JSON.stringify(rawReply) : String(rawReply)) : "Instruction received.");
       replyText = replyText.replace(/\[emotion:\s*[^\]]+\]/gi, '').trim();
-      setMessages(prev => [...prev, { role: 'assistant', agent: targetAgent, text: replyText }]);
+      setMessages(prev => [...prev, { role: 'assistant', agent: targetAgent, text: replyText, runId: data.run_id || runId }]);
 
       isProcessingRef.current = false;
       const detectedEmotion = data.emotion || null;

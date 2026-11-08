@@ -1,11 +1,14 @@
 import React from 'react';
-import { AGENT_DEPARTMENTS } from '../../config/ui';
+import { useCatalog } from '../../context/CatalogContext';
 
 export function AgentFilters({ 
   selectedDept = 'ALL', 
   onSelectDept,
   agents = [] 
 }) {
+  const { departments } = useCatalog();
+  // Departments come from the catalog; before it loads, fall back to whatever the agents list itself contains.
+  const names = departments.length ? departments.map((d) => d.name) : [...new Set(agents.map((a) => a.department).filter(Boolean))];
   const getCount = (dept) => {
     if (dept === 'ALL') return agents.length;
     return agents.filter(a => (a.department || '').toLowerCase() === dept.toLowerCase()).length;
@@ -13,7 +16,7 @@ export function AgentFilters({
 
   return (
     <div className="department-filter-pills">
-      {AGENT_DEPARTMENTS.map(dept => {
+      {['ALL', ...names].map(dept => {
         const count = getCount(dept);
         const label = dept === 'ALL' ? 'All' : dept;
 

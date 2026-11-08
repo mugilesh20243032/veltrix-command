@@ -22,6 +22,7 @@ from backend.app.api.governance import governance_router
 from backend.app.api.implementations import implementations_router
 from backend.app.api.insights import insights_router
 from backend.app.api.auth import auth_router
+from backend.app.api.runs import runs_router, runs_ws_router
 from backend.app.security.dependencies import auth_gate
 from backend.app.agents.registry import global_agent_registry
 from backend.app.agents.background_scheduler import global_background_scheduler
@@ -135,6 +136,8 @@ app.include_router(governance_router, prefix=settings.API_PREFIX, dependencies=[
 app.include_router(implementations_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
 app.include_router(insights_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
 app.include_router(auth_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
+app.include_router(runs_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
+app.include_router(runs_ws_router, dependencies=[Depends(auth_gate)])
 app.include_router(telemetry_ws_router, dependencies=[Depends(auth_gate)])
 
 # Mount React Command Console SPA

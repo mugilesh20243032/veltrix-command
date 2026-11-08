@@ -23,3 +23,6 @@ routing_keywords:
 - design
 - blueprint
 - system design
+presentation:
+  avatar: {"gender": "m", "skin": 0, "hair": "slick", "hairColor": "#8a8f9c", "facial": "none", "eye": "#00f0ff", "jacket": "#1b1e2b", "brow": "flat", "acc": ["glasses", "tie"]}
+  browser_voice: {"gender": "male", "voiceKeywords": ["christopher", "guy", "male"], "pitch": 0.92, "rate": 0.96}

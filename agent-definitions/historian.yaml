@@ -20,3 +20,6 @@ routing_keywords:
 - past decisions
 - organizational memory
 - archive
+presentation:
+  avatar: {"gender": "f", "skin": 0, "hair": "bun", "hairColor": "#a9afbf", "facial": "none", "eye": "#b26bff", "jacket": "#221438", "brow": "flat", "acc": ["monocle"]}
+  browser_voice: {"gender": "female", "voiceKeywords": ["sarah", "female", "aria"], "pitch": 0.96, "rate": 0.94}

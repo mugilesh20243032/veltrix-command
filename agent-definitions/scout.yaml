@@ -20,3 +20,6 @@ routing_keywords:
 - venture
 - funding
 - vc
+presentation:
+  avatar: {"gender": "f", "skin": 3, "hair": "ponytail", "hairColor": "#1a1208", "facial": "none", "eye": "#fcee09", "jacket": "#2a2308", "brow": "raised", "acc": ["earpiece"]}
+  browser_voice: {"gender": "female", "voiceKeywords": ["aria", "female", "jenny"], "pitch": 1.08, "rate": 1.02}

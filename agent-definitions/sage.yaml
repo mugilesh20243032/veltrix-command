@@ -20,3 +20,6 @@ routing_keywords:
 - explain
 - education
 - tutorial
+presentation:
+  avatar: {"gender": "m", "skin": 0, "hair": "long", "hairColor": "#e6e9f2", "facial": "longbeard", "eye": "#4d7cff", "jacket": "#1a1f38", "brow": "flat", "acc": []}
+  browser_voice: {"gender": "male", "voiceKeywords": ["guy", "david", "christopher", "male"], "pitch": 0.92, "rate": 0.96}

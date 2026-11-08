@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useFx } from '../../fx/FxContext';
 import { DecodeText } from './DecodeText';
@@ -8,30 +8,50 @@ import { AgentAvatar } from './AgentAvatar';
 /**
  * Full-width "link established" banner shown whenever the connected agent changes
  * (Maya → specialist, or back). Skipped on first mount and entirely when effects are off.
+ *
+ * It fires from the real `agent.handoff` run event (`handoff`) the moment the pipeline hands over, and from a
+ * change of `connectedAgent` for switches that do not go through a run (e.g. picking an agent by hand). The
+ * second is suppressed when the first already showed the same handoff.
  * `agents` is used only to look up the new agent's role / department for the caption.
  */
-export function HandoffOverlay({ connectedAgent = 'maya', agents = [] }) {
+export function HandoffOverlay({ connectedAgent = 'maya', agents = [], handoff = null }) {
   const { level } = useFx();
   const previous = useRef(connectedAgent);
+  const lastEvent = useRef(null);
+  const hideTimer = useRef(null);
   const [shown, setShown] = useState(null);
 
-  useEffect(() => {
-    if (previous.current === connectedAgent) return undefined;
-    const from = previous.current;
-    previous.current = connectedAgent;
-    if (level === 'off') return undefined;
-    const agent = agents.find((a) => agentKey(a) === connectedAgent) || {};
+  // The hide timer lives outside the effects so a re-render (e.g. the agents list refreshing) cannot cancel it.
+  useEffect(() => () => { if (hideTimer.current) clearTimeout(hideTimer.current); }, []);
+
+  const show = useCallback((from, toKey) => {
+    if (level === 'off') return;
+    const agent = agents.find((a) => agentKey(a) === toKey) || {};
     setShown({
-      key: `${from}->${connectedAgent}-${Date.now()}`,
+      key: `${from}->${toKey}-${Date.now()}`,
       from: (from || 'maya').toUpperCase(),
-      name: (agent.name || connectedAgent || 'maya').toUpperCase(),
+      name: (agent.name || toKey || 'maya').toUpperCase(),
       role: agent.role || '',
       dept: agent.department || '',
-      agent: agent.name ? agent : (connectedAgent || 'maya'),
+      agent: agent.name ? agent : (toKey || 'maya'),
     });
-    const t = setTimeout(() => setShown(null), level === 'full' ? 2300 : 1400);
-    return () => clearTimeout(t);
-  }, [connectedAgent, agents, level]);
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => setShown(null), level === 'full' ? 2300 : 1400);
+  }, [agents, level]);
+
+  useEffect(() => {
+    if (!handoff || handoff.key === lastEvent.current) return;
+    lastEvent.current = handoff.key;
+    previous.current = handoff.to;            // so the connectedAgent change that follows does not show it twice
+    show(handoff.from, handoff.to);
+  }, [handoff, show]);
+
+  useEffect(() => {
+    if (previous.current === connectedAgent) return;
+    const from = previous.current;
+    previous.current = connectedAgent;
+    show(from, connectedAgent);
+  }, [connectedAgent, show]);
 
   return (
     <AnimatePresence>

@@ -1,5 +1,7 @@
 import logging
 import json
+from backend.app.events.run_events import run_scope
+from backend.app.security.dependencies import LOCAL_OWNER, Principal, current_principal
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Form, Body, WebSocket, WebSocketDisconnect, Response
 from typing import List, Dict, Any, Optional
 from sqlmodel import Session, select
@@ -153,8 +155,24 @@ def get_pending_handoff(session_id: str):
         "pending_handoff": pending.dict() if pending else None
     }
 
+def _split_tool_outputs(tool_outputs):
+    """(tools that really ran, tools that were requested but unavailable). An unavailable tool did not run."""
+    if not isinstance(tool_outputs, dict):
+        return [], []
+    ran, unavailable = [], []
+    for name, result in tool_outputs.items():
+        (unavailable if isinstance(result, dict) and result.get("status") == "unavailable" else ran).append(name)
+    return ran, unavailable
+
+
+def _run_owner(principal) -> str:
+    """Who owns a run's events. Code that calls a route function directly (no HTTP, so no dependency injection)
+    acts as the local owner."""
+    return principal.user_id if isinstance(principal, Principal) else LOCAL_OWNER.user_id
+
+
 @conversations_router.post("/handoff/accept")
-async def accept_specialist_handoff(payload: Dict[str, Any]):
+async def accept_specialist_handoff(payload: Dict[str, Any], principal: Principal = Depends(current_principal)):
     """
     Authoritative server-side validation and acceptance of a pending specialist handoff.
     Consumes pending handoff, activates AgentSession, executes specialist intro and initial task.
@@ -210,7 +228,10 @@ async def accept_specialist_handoff(payload: Dict[str, Any]):
         "is_handoff_intro": True
     }
 
-    final_state = await langgraph_agentic_workflow.ainvoke(initial_state)
+    with run_scope(_run_owner(principal), session_id, payload.get("run_id"), agent=agent_session.agent_key,
+                   summary=f"Connect to {agent_session.agent_key}") as run:
+        final_state = await langgraph_agentic_workflow.ainvoke(initial_state)
+        run.agent = str(final_state.get("current_agent") or agent_session.agent_key).lower()
 
     active_agent = final_state.get("current_agent", agent_session.agent_key).lower()
     target_def = global_agent_registry.get_agent_definition(active_agent)
@@ -224,10 +245,11 @@ async def accept_specialist_handoff(payload: Dict[str, Any]):
         SESSION_CONVERSATION_HISTORY[session_id] = SESSION_CONVERSATION_HISTORY[session_id][-20:]
 
     tool_outputs = final_state.get("tool_outputs", {})
-    tools_ran = list(tool_outputs.keys()) if isinstance(tool_outputs, dict) else []
+    tools_ran, tools_unavailable = _split_tool_outputs(tool_outputs)
 
     return {
         "status": "ACCEPTED",
+        "run_id": run.run_id,
         "session_id": session_id,
         "speaker": agent_name,
         "message": agent_response,
@@ -237,13 +259,15 @@ async def accept_specialist_handoff(payload: Dict[str, Any]):
         "tool_outputs": tool_outputs,
         "tools_ran": tools_ran,
         "tools_executed": tools_ran,
+        "tools_unavailable": tools_unavailable,
         "agent_thinking": final_state.get("agent_thinking", f"Activated specialist session for {agent_name}."),
         "agent_session_id": agent_session.session_id,
         "inherited_task": agent_session.original_request
     }
 
 @conversations_router.post("")
-async def converse_with_maya(payload: Dict[str, Any], session: Session = Depends(get_session)):
+async def converse_with_maya(payload: Dict[str, Any], session: Session = Depends(get_session),
+                             principal: Principal = Depends(current_principal)):
     raw_transcript = payload.get("raw_transcript") or payload.get("message", "").strip()
     user_input = payload.get("message", "").strip()
     session_id = payload.get("session_id")
@@ -301,7 +325,10 @@ async def converse_with_maya(payload: Dict[str, Any], session: Session = Depends
         "conversation_history": history
     }
 
-    final_state = await langgraph_agentic_workflow.ainvoke(initial_state)
+    with run_scope(_run_owner(principal), session_id, payload.get("run_id"), agent=current_connected,
+                   summary=user_input) as run:
+        final_state = await langgraph_agentic_workflow.ainvoke(initial_state)
+        run.agent = str(final_state.get("current_agent") or current_connected).lower()
 
     # Persist active connected agent in session state for STICKY session handoff
     active_agent = final_state.get("current_agent", "maya").lower()
@@ -321,7 +348,7 @@ async def converse_with_maya(payload: Dict[str, Any], session: Session = Depends
         SESSION_CONVERSATION_HISTORY[session_id] = SESSION_CONVERSATION_HISTORY[session_id][-20:]
 
     tool_outputs = final_state.get("tool_outputs", {})
-    tools_ran = list(tool_outputs.keys()) if isinstance(tool_outputs, dict) else []
+    tools_ran, tools_unavailable = _split_tool_outputs(tool_outputs)
 
     active_agent_session = global_session_manager.get_active_specialist_session(session_id)
     pending_handoff = global_session_manager.get_pending_handoff(session_id)
@@ -329,6 +356,7 @@ async def converse_with_maya(payload: Dict[str, Any], session: Session = Depends
     target_agent_routed = final_state.get("target_agent") or active_agent
 
     return {
+        "run_id": run.run_id,
         "session_id": session_id,
         "speaker": agent_name,
         "message": agent_response,
@@ -344,6 +372,7 @@ async def converse_with_maya(payload: Dict[str, Any], session: Session = Depends
         "tool_outputs": tool_outputs,
         "tools_ran": tools_ran,
         "tools_executed": tools_ran,
+        "tools_unavailable": tools_unavailable,
         "agent_thinking": final_state.get("agent_thinking", "Analyzing domain context and evaluating conversation memory."),
         "pending_handoff": pending_handoff.model_dump() if pending_handoff else None,
         "agent_session_id": active_agent_session.session_id if active_agent_session else None,

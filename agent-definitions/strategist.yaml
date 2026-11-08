@@ -20,3 +20,6 @@ routing_keywords:
 - roadmap
 - vision
 - long term
+presentation:
+  avatar: {"gender": "m", "skin": 2, "hair": "slick", "hairColor": "#2a1b14", "facial": "none", "eye": "#b26bff", "jacket": "#1a1030", "brow": "angled", "acc": ["cyberEye", "tie"]}
+  browser_voice: {"gender": "male", "voiceKeywords": ["christopher", "guy"], "pitch": 0.92, "rate": 0.96}

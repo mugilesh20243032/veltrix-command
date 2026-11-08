@@ -17,3 +17,6 @@ routing_keywords:
   - nasa
   - spacex
   - orbit
+presentation:
+  avatar: {"gender": "m", "skin": 1, "hair": "short", "hairColor": "#2a2a44", "facial": "none", "eye": "#4d7cff", "jacket": "#12183a", "brow": "raised", "acc": ["visor", "antenna"]}
+  browser_voice: {"gender": "male", "voiceKeywords": ["guy", "david"], "pitch": 0.96, "rate": 1.0}

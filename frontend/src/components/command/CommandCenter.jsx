@@ -4,6 +4,8 @@ import { Composer } from './Composer';
 import { AgentRail } from './AgentRail';
 import { PIPELINE_STAGES, voiceStateLabel } from '../../config/pipelineStages';
 import { agentKey } from '../../utils/agentKey';
+import { useRunEvents } from '../../hooks/useRunEvents';
+import { pipelineStageOf } from '../../utils/runReducer';
 
 const greetingFor = (hour) => {
   if (hour >= 5 && hour < 12) return 'Good morning';
@@ -36,7 +38,10 @@ export function CommandCenter({
   const agentName = agent?.name || key.charAt(0).toUpperCase() + key.slice(1);
   const greeting = `${greetingFor(new Date().getHours())}, I'm ${agentName}.`;
 
-  const stage = PIPELINE_STAGES.find((s) => s.stageNum === pipelineStage);
+  // While a run is live its real events decide where we are; otherwise fall back to the voice hook's stage.
+  const { activeRun } = useRunEvents();
+  const livePipelineStage = pipelineStageOf(activeRun) ?? pipelineStage;
+  const stage = PIPELINE_STAGES.find((s) => s.stageNum === livePipelineStage);
 
   return (
     <div className="console">
@@ -81,8 +86,8 @@ export function CommandCenter({
       <AgentRail
         agent={agent}
         agentName={agentName}
-        pipelineStage={pipelineStage}
-        voiceState={voiceState}
+        pipelineStage={livePipelineStage}
+        voiceState={activeRun ? 'executing' : voiceState}
         agentCount={agentCount}
         onOpenAgents={onOpenAgents}
       />

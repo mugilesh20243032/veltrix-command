@@ -24,3 +24,6 @@ routing_keywords:
 - status
 - monitor
 - telemetry
+presentation:
+  avatar: {"gender": "m", "skin": 4, "hair": "buzz", "hairColor": "#0c0c12", "facial": "stubble", "eye": "#00f0ff", "jacket": "#0f2a30", "brow": "flat", "acc": ["earpiece"]}
+  browser_voice: {"gender": "male", "voiceKeywords": ["eric", "mark", "male", "deep"], "pitch": 0.84, "rate": 0.92}

@@ -20,3 +20,6 @@ routing_keywords:
 - literature review
 - synthesis
 - scholar
+presentation:
+  avatar: {"gender": "f", "skin": 2, "hair": "bob", "hairColor": "#2a1b14", "facial": "none", "eye": "#4d7cff", "jacket": "#1a2040", "brow": "flat", "acc": ["glasses"]}
+  browser_voice: {"gender": "female", "voiceKeywords": ["zira", "female", "sarah"], "pitch": 0.98, "rate": 0.95}

@@ -19,3 +19,6 @@ routing_keywords:
 - robot
 - ros
 - embodied ai
+presentation:
+  avatar: {"gender": "m", "skin": 6, "hair": "none", "hairColor": "#000000", "facial": "none", "eye": "#ff2a4d", "jacket": "#16171f", "brow": "flat", "acc": ["plates", "antenna"]}
+  browser_voice: {"gender": "male", "voiceKeywords": ["robot", "guy", "david"], "pitch": 0.9, "rate": 1.05}

@@ -17,6 +17,8 @@ import { BootSequence } from './components/cyber/BootSequence';
 import { FxLayer } from './fx/FxLayer';
 import { HandoffOverlay } from './components/cyber/HandoffOverlay';
 import { EventTicker } from './components/cyber/EventTicker';
+import { RunProgressPopup } from './components/runs/RunProgressPopup';
+import { useRunEvents } from './hooks/useRunEvents';
 
 import { useWebSocket } from './hooks/useWebSocket';
 import { useTelemetry } from './hooks/useTelemetry';
@@ -46,6 +48,9 @@ export default function App() {
   const { telemetryData, events, isConnected } = useWebSocket();
   const telemetry = useTelemetry(telemetryData);
   const hasGpu = Boolean(telemetry?.gpu && typeof telemetry.gpu === 'object');
+  const { latestRun } = useRunEvents();
+  const lastHandoff = latestRun?.handoffs?.length ? latestRun.handoffs[latestRun.handoffs.length - 1] : null;
+  const handoffEvent = lastHandoff ? { key: `${latestRun.id}:${lastHandoff.seq}`, from: lastHandoff.from, to: lastHandoff.to } : null;
 
   const {
     agents,
@@ -229,7 +234,8 @@ export default function App() {
       />
 
       {/* 6. GLOBAL FX OVERLAY + BOOT SCREEN */}
-      <HandoffOverlay connectedAgent={voice.connectedAgent} agents={agents} />
+      <HandoffOverlay connectedAgent={voice.connectedAgent} agents={agents} handoff={handoffEvent} />
+      <RunProgressPopup compact={activeTab === 'command'} />
       <FxLayer />
       {!booted && <BootSequence agentCount={agents.length} socketConnected={isConnected} onComplete={finishBoot} />}
     </div>

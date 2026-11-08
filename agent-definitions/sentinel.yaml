@@ -21,3 +21,6 @@ routing_keywords:
 - policy
 - international
 - trade
+presentation:
+  avatar: {"gender": "m", "skin": 2, "hair": "buzz", "hairColor": "#1a1a22", "facial": "beard", "eye": "#9ba6cf", "jacket": "#1a1d28", "brow": "flat", "acc": ["earpiece"]}
+  browser_voice: {"gender": "male", "voiceKeywords": ["guy", "mark", "david"], "pitch": 0.9, "rate": 0.98}

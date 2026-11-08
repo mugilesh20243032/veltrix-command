@@ -2,6 +2,9 @@ import React, { useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { AgentAvatar } from '../cyber/AgentAvatar';
 import { agentKey } from '../../utils/agentKey';
+import { useRunEvents } from '../../hooks/useRunEvents';
+import { ToolActivity } from '../runs/ToolActivity';
+import { RunSummary } from '../runs/RunSummary';
 
 export const PROMPT_CARDS = [
   { title: 'Check GPU status', hint: 'VRAM, temperature and CUDA', prompt: 'Check GPU status' },
@@ -45,6 +48,7 @@ function Message({ msg, agents }) {
       <div className="msg-body">
         <span className="msg-name">{(agent?.name || key).toUpperCase()}</span>
         <div className="msg-bubble">{text}</div>
+        {msg.runId && <RunSummary runId={msg.runId} />}
       </div>
     </motion.div>
   );
@@ -59,6 +63,7 @@ export function ConversationThread({
   greeting, recommended = [], onPrompt, onSelectSpecialist, stageText,
 }) {
   const endRef = useRef(null);
+  const { activeRun } = useRunEvents();
   const isListening = voiceState === 'listening' || voiceState === 'speech_detected';
   const isWorking = voiceState === 'reasoning' || voiceState === 'executing';
   const isEmpty = messages.length === 0 && !isListening;
@@ -70,7 +75,7 @@ export function ConversationThread({
     if (endRef.current && typeof endRef.current.scrollIntoView === 'function') {
       endRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
     }
-  }, [messages.length, caption, isWorking, recommended.length]);
+  }, [messages.length, caption, isWorking, recommended.length, activeRun?.tools.length]);
 
   return (
     <div className="console-thread" role="log" aria-live="polite" aria-label="Conversation">
@@ -111,8 +116,9 @@ export function ConversationThread({
               <span className="msg-name">{agentName.toUpperCase()}</span>
               <div className="msg-bubble">
                 <span className="typing-dots"><i /><i /><i /></span>
-                {stageText && <span className="typing-stage">{stageText}</span>}
+                {(activeRun?.stage?.label || stageText) && <span className="typing-stage">{activeRun?.stage?.label || stageText}</span>}
               </div>
+              {activeRun && <div className="thread-run"><ToolActivity run={activeRun} /></div>}
             </div>
           </div>
         )}

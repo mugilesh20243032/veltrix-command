@@ -7,6 +7,7 @@ from langgraph.graph import StateGraph, END
 from backend.app.services.llm_provider import global_llm_provider
 from backend.app.agents.registry import global_agent_registry
 from backend.app.agents.runtime import AgentRuntime
+from backend.app.events import run_events
 
 logger = logging.getLogger(__name__)
 
@@ -848,6 +849,7 @@ async def handoff_and_execution_node(state: AgenticState) -> AgenticState:
 
     # 4. Explicit Imperative Handoff Command ("Connect me to Byte", "Switch to Shield") or Restored Specialist
     if intent in ("EXPLICIT_HANDOFF", "RESTORE_SPECIALIST") and target_agent != "maya":
+        _announce_handoff(state.get("current_agent") or "maya", target_agent, intent.lower())
         state["current_agent"] = target_agent
         state["target_agent"] = target_agent
         target_def = global_agent_registry.get_agent_definition(target_agent) or {}
@@ -877,6 +879,7 @@ async def handoff_and_execution_node(state: AgenticState) -> AgenticState:
 
     # 5. Return to Maya with Structured Specialist Debrief
     if intent == "RETURN_TO_MAYA":
+        _announce_handoff(state.get("current_agent") or "maya", "maya", "return_to_maya")
         state["target_agent"] = "maya"
         state["current_agent"] = "maya"
         debrief_dict = state.get("maya_debrief")
@@ -904,6 +907,7 @@ async def handoff_and_execution_node(state: AgenticState) -> AgenticState:
         return state
 
     # 6. Specialist Domain Task Execution (SPECIALIST_EXECUTION / SUBAGENT_EXECUTION / EXTERNAL_RESEARCH)
+    _announce_handoff(state.get("current_agent") or "maya", target_agent, intent.lower())
     state["current_agent"] = target_agent
     state["target_agent"] = target_agent
     state["maya_intro"] = None
@@ -962,12 +966,26 @@ async def auditor_node(state: AgenticState) -> AgenticState:
     return state
 
 # --- Build LangGraph DAG Graph ---
+def _staged(stage: str, label: str, node):
+    """Wrap a node so entering it is announced on the run's event stream (no-op outside a run)."""
+    async def wrapper(state):
+        run_events.emit("stage.entered", stage=stage, label=label)
+        return await node(state)
+    wrapper.__name__ = node.__name__
+    return wrapper
+
+
+def _announce_handoff(previous: str, target: str, reason: str) -> None:
+    if previous and target and previous.lower() != target.lower():
+        run_events.emit("agent.handoff", **{"from": previous.lower(), "to": target.lower(), "reason": reason})
+
+
 builder = StateGraph(AgenticState)
-builder.add_node("intent_classifier", intent_classifier_node)
-builder.add_node("subagent_tool_classifier", subagent_tool_classifier_node)
-builder.add_node("handoff_and_execution", handoff_and_execution_node)
-builder.add_node("concise_formatter", concise_formatter_node)
-builder.add_node("auditor", auditor_node)
+builder.add_node("intent_classifier", _staged("classify", "Understanding the request", intent_classifier_node))
+builder.add_node("subagent_tool_classifier", _staged("plan_tools", "Choosing tools", subagent_tool_classifier_node))
+builder.add_node("handoff_and_execution", _staged("execute", "Working on it", handoff_and_execution_node))
+builder.add_node("concise_formatter", _staged("format", "Writing the reply", concise_formatter_node))
+builder.add_node("auditor", _staged("audit", "Checking the result", auditor_node))
 
 builder.set_entry_point("intent_classifier")
 builder.add_edge("intent_classifier", "subagent_tool_classifier")

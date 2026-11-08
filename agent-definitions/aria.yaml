@@ -35,3 +35,6 @@ routing_keywords:
 - researcher
 - research person
 
+presentation:
+  avatar: {"gender": "f", "skin": 1, "hair": "long", "hairColor": "#00c8e0", "facial": "none", "eye": "#00f0ff", "jacket": "#101a2a", "brow": "raised", "acc": ["visor"]}
+  browser_voice: {"gender": "female", "voiceKeywords": ["zira", "aria", "female", "natural female"], "pitch": 1.02, "rate": 0.96}

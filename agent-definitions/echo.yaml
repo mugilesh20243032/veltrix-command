@@ -19,3 +19,6 @@ routing_keywords:
 - gadgets
 - software release
 - startup news
+presentation:
+  avatar: {"gender": "m", "skin": 0, "hair": "short", "hairColor": "#d8b24a", "facial": "none", "eye": "#1fe0c0", "jacket": "#102a28", "brow": "raised", "acc": ["earpiece"]}
+  browser_voice: {"gender": "male", "voiceKeywords": ["guy", "christopher", "male"], "pitch": 1.0, "rate": 1.02}

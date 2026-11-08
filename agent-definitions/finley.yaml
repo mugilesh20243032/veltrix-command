@@ -19,3 +19,6 @@ routing_keywords:
 - inflation
 - fed
 - macro
+presentation:
+  avatar: {"gender": "m", "skin": 0, "hair": "slick", "hairColor": "#4a3a2a", "facial": "none", "eye": "#00f0ff", "jacket": "#161c2a", "brow": "flat", "acc": ["tie"]}
+  browser_voice: {"gender": "male", "voiceKeywords": ["christopher", "guy"], "pitch": 0.95, "rate": 0.98}

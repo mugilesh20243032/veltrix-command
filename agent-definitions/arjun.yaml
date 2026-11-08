@@ -24,3 +24,6 @@ routing_keywords:
 - api
 - python
 - fastapi
+presentation:
+  avatar: {"gender": "m", "skin": 3, "hair": "short", "hairColor": "#0c0c12", "facial": "beard", "eye": "#fcee09", "jacket": "#1a1f33", "brow": "flat", "acc": ["headset"]}
+  browser_voice: {"gender": "male", "voiceKeywords": ["david", "guy", "male"], "pitch": 0.96, "rate": 0.98}

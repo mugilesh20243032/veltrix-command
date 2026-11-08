@@ -23,3 +23,6 @@ routing_keywords:
 - risk
 - skeptic
 - review
+presentation:
+  avatar: {"gender": "m", "skin": 1, "hair": "hood", "hairColor": "#1d1330", "facial": "stubble", "eye": "#b26bff", "jacket": "#1d1330", "brow": "angled", "acc": ["glasses"]}
+  browser_voice: {"gender": "male", "voiceKeywords": ["mark", "guy"], "pitch": 0.88, "rate": 0.92}

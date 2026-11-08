@@ -20,3 +20,6 @@ routing_keywords:
 - catalog
 - documentation index
 - knowledge base
+presentation:
+  avatar: {"gender": "f", "skin": 1, "hair": "bun", "hairColor": "#6a4a2a", "facial": "none", "eye": "#4d7cff", "jacket": "#1a2040", "brow": "flat", "acc": ["glasses", "scarf"]}
+  browser_voice: {"gender": "female", "voiceKeywords": ["uk english female", "female", "zira"], "pitch": 0.96, "rate": 0.95}

@@ -22,3 +22,6 @@ routing_keywords:
 - qa
 - bug
 - verify
+presentation:
+  avatar: {"gender": "f", "skin": 0, "hair": "short", "hairColor": "#00f0ff", "facial": "none", "eye": "#fcee09", "jacket": "#101a2a", "brow": "angled", "acc": ["monocle"]}
+  browser_voice: {"gender": "female", "voiceKeywords": ["aria", "jenny", "female"], "pitch": 1.12, "rate": 1.05}

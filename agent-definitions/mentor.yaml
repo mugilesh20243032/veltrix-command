@@ -20,3 +20,6 @@ routing_keywords:
 - growth
 - mentorship
 - advice
+presentation:
+  avatar: {"gender": "m", "skin": 3, "hair": "short", "hairColor": "#8a8f9c", "facial": "beard", "eye": "#4d7cff", "jacket": "#1f2438", "brow": "flat", "acc": ["scarf"]}
+  browser_voice: {"gender": "male", "voiceKeywords": ["mark", "guy"], "pitch": 0.9, "rate": 0.94}

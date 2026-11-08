@@ -1,6 +1,6 @@
 import React, { useId, memo } from 'react';
-import { SKIN_TONES, profileFor } from '../../config/agentProfiles';
-import { departmentColor } from '../../config/departments';
+import { SKIN_TONES } from '../../config/agentProfiles';
+import { useCatalog } from '../../context/CatalogContext';
 import { agentKey as keyOf } from '../../utils/agentKey';
 
 const shade = (hex, amount) => {
@@ -103,12 +103,13 @@ const BROWS = {
 };
 
 /**
- * Procedural cyberpunk portrait for an agent, composed from its persona (config/agentProfiles.js).
+ * Procedural cyberpunk portrait for an agent, composed from its persona (presentation.avatar in the agent's YAML, via the catalog).
  * Pass `image` to show a real picture instead (cropped to the same hexagon).
  */
 export const AgentAvatar = memo(function AgentAvatar({ agent, size = 64, image, active = false, className = '', title }) {
   const uid = useId().replace(/:/g, '');
   const key = typeof agent === 'string' ? agent.toLowerCase() : keyOf(agent);
+  const { profileFor, departmentColor } = useCatalog();
   const profile = profileFor(key);
   const accent = departmentColor(agent?.department);
   const skin = SKIN_TONES[profile.skin];

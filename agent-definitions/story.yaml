@@ -19,3 +19,6 @@ routing_keywords:
 - narrative
 - communication
 - announcement
+presentation:
+  avatar: {"gender": "f", "skin": 2, "hair": "long", "hairColor": "#5a3320", "facial": "none", "eye": "#ffb347", "jacket": "#2a1a10", "brow": "raised", "acc": ["scarf"]}
+  browser_voice: {"gender": "female", "voiceKeywords": ["jenny", "female", "aria"], "pitch": 1.06, "rate": 0.98}

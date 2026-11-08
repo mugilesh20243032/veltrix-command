@@ -2,6 +2,8 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import { FxProvider } from './fx/FxContext';
+import { CatalogProvider } from './context/CatalogContext';
+import { RunEventsProvider } from './hooks/useRunEvents';
 import { AvatarSheet } from './components/cyber/AvatarSheet';
 
 import '@fontsource/rajdhani/latin-400.css';
@@ -27,11 +29,16 @@ import './styles/console.css';
 import './styles/responsive.css';
 import './styles/avatars.css';
 import './styles/fx.css';
+import './styles/runs.css';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <FxProvider>
-      {window.location.search.includes('avatars') ? <AvatarSheet /> : <App />}
+      <CatalogProvider>
+        <RunEventsProvider>
+          {window.location.search.includes('avatars') ? <AvatarSheet /> : <App />}
+        </RunEventsProvider>
+      </CatalogProvider>
     </FxProvider>
   </React.StrictMode>
 );

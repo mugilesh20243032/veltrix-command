@@ -26,3 +26,6 @@ routing_keywords:
 - repair
 - retry
 - recovery
+presentation:
+  avatar: {"gender": "m", "skin": 2, "hair": "spiky", "hairColor": "#ff6a1f", "facial": "none", "eye": "#ff8a1f", "jacket": "#2a1208", "brow": "angled", "acc": ["cheekLines"]}
+  browser_voice: {"gender": "male", "voiceKeywords": ["mark", "guy", "male"], "pitch": 0.88, "rate": 0.94}

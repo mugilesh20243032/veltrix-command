@@ -19,3 +19,6 @@ routing_keywords:
 - github
 - repo
 - community model
+presentation:
+  avatar: {"gender": "m", "skin": 3, "hair": "afro", "hairColor": "#16120e", "facial": "goatee", "eye": "#fcee09", "jacket": "#1d1d2a", "brow": "raised", "acc": ["earpiece"]}
+  browser_voice: {"gender": "male", "voiceKeywords": ["christopher", "guy"], "pitch": 0.98, "rate": 1.0}

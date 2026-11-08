@@ -20,3 +20,6 @@ routing_keywords:
 - rag
 - pipeline
 - orchestration
+presentation:
+  avatar: {"gender": "m", "skin": 2, "hair": "short", "hairColor": "#3a2a1c", "facial": "stubble", "eye": "#ff8a1f", "jacket": "#2a1a0a", "brow": "flat", "acc": ["gogglesUp"]}
+  browser_voice: {"gender": "male", "voiceKeywords": ["mark", "guy"], "pitch": 0.88, "rate": 0.95}

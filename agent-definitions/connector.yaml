@@ -20,3 +20,6 @@ routing_keywords:
 - synthesis
 - cross department
 - synergy
+presentation:
+  avatar: {"gender": "m", "skin": 3, "hair": "short", "hairColor": "#0c0c12", "facial": "none", "eye": "#b26bff", "jacket": "#221438", "brow": "raised", "acc": ["antenna"]}
+  browser_voice: {"gender": "male", "voiceKeywords": ["guy", "david"], "pitch": 0.96, "rate": 0.98}

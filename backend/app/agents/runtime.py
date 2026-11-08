@@ -4,6 +4,7 @@ import json
 import re
 from typing import Dict, Any, Optional, List
 from datetime import datetime, timezone
+from backend.app.events import run_events
 from backend.app.services.llm_provider import global_llm_provider
 from backend.app.agents.registry import global_agent_registry
 
@@ -114,6 +115,9 @@ class AgentRuntime:
                         status="success" if t_val else "failed",
                         execution_duration_ms=exec_duration_ms
                     )
+
+        # The tools (if any) are done; what remains is the model writing the answer, which is the slow part.
+        run_events.emit("stage.entered", stage="compose", label="Writing the answer")
 
         # 1. Inject Live Real-World System Clock & Strict Zero-Cutoff Policy
         now_dt = datetime.now()

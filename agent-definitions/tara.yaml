@@ -26,3 +26,6 @@ routing_keywords:
 - react
 - dashboard design
 
+presentation:
+  avatar: {"gender": "f", "skin": 2, "hair": "bob", "hairColor": "#ff2d95", "facial": "none", "eye": "#ff2d95", "jacket": "#1d1230", "brow": "raised", "acc": ["glasses"]}
+  browser_voice: {"gender": "female", "voiceKeywords": ["ana", "jenny", "female", "aria", "zira"], "pitch": 1.1, "rate": 1.02}

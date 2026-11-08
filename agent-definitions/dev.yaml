@@ -23,3 +23,6 @@ routing_keywords:
 - deployment
 - ci cd
 - infrastructure
+presentation:
+  avatar: {"gender": "m", "skin": 1, "hair": "short", "hairColor": "#5a3a22", "facial": "stubble", "eye": "#00ff9c", "jacket": "#142a1f", "brow": "raised", "acc": ["cap"]}
+  browser_voice: {"gender": "male", "voiceKeywords": ["christopher", "male", "david"], "pitch": 0.96, "rate": 0.98}

@@ -20,3 +20,6 @@ routing_keywords:
 - brainstorm
 - idea
 - muse
+presentation:
+  avatar: {"gender": "f", "skin": 1, "hair": "long", "hairColor": "#ff7ac8", "facial": "none", "eye": "#00ff9c", "jacket": "#241030", "brow": "raised", "acc": ["cheekLines"]}
+  browser_voice: {"gender": "female", "voiceKeywords": ["jenny", "female", "aria"], "pitch": 1.08, "rate": 1.0}

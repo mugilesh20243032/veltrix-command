@@ -18,3 +18,6 @@ routing_keywords:
   - biology
   - physics
   - medicine
+presentation:
+  avatar: {"gender": "f", "skin": 0, "hair": "bun", "hairColor": "#b9c2d6", "facial": "none", "eye": "#b26bff", "jacket": "#1a1430", "brow": "raised", "acc": ["visor"]}
+  browser_voice: {"gender": "female", "voiceKeywords": ["female", "google us english female", "jenny"], "pitch": 1.12, "rate": 1.02}

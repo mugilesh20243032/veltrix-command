@@ -27,3 +27,6 @@ routing_keywords:
 - security weaknesses
 - api vulnerabilities
 - security audit
+presentation:
+  avatar: {"gender": "m", "skin": 4, "hair": "none", "hairColor": "#000000", "facial": "none", "eye": "#ff2a4d", "jacket": "#1c0f14", "brow": "angled", "acc": ["mask"]}
+  browser_voice: {"gender": "male", "voiceKeywords": ["mark", "guy", "male"], "pitch": 0.88, "rate": 0.95}
