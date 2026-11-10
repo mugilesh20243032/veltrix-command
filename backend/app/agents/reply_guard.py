@@ -1,12 +1,26 @@
 """
 Reply honesty guard: compare what the model SAID with what the tools actually DID.
 
-A language model narrates; it can say "scan complete" about a scan that never ran. This module is deterministic and
-independent of the model. It looks at the tool outputs and, when the reply contradicts or omits what happened, appends a
-short factual note (or a correction). It never rewrites the model's words and never adds anything the tools did not report.
+A language model narrates; it can say "scan complete" about a scan that never ran, or call a balanced ledger unbalanced.
+This module is deterministic and independent of the model. It looks at the tool outputs and finds two kinds of problem:
+
+  * a NOTE: the reply leaves out or ignores something (a tool needs approval, was unavailable, needed input...).
+    The reply is kept and a factual line is appended.
+  * a CORRECTION: the reply states something the tools contradict (success for a tool that did not run, "unbalanced"
+    for a balanced ledger, "all tests passed" with failures...). Keeping that prose would leave a false statement on
+    screen (and spoken aloud), so the reply is REPLACED by statements built only from the tool results. The original
+    text is logged.
+
+Nothing is ever added that the tools did not report.
 """
+import logging
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
+
+logger = logging.getLogger(__name__)
+
+NOTE, CORRECTION = "note", "correction"
+Finding = Tuple[str, str]          # (kind, plain statement of fact)
 
 NOT_DONE = ("unavailable", "needs_input", "blocked", "approval_required", "error")
 
@@ -33,6 +47,15 @@ _ACTION_CLAIM = re.compile(
     r"\b(?:i(?:'ve| have| just| already)|i(?:'ll| will) now|has been|have been|is now|are now)\s+"
     r"(?:reset|cleared|restarted|deleted|removed|run|executed|scanned|saved|sent|installed|dispatched|queued)\b", re.I)   # not "written/created": prose is not a tool action
 
+_NEGATED_BALANCE = re.compile(r"\b(?:unbalanced|not\s+balanced|out\s+of\s+balance|doesn'?t\s+balance|does\s+not\s+balance|missing|discrepanc\w+|mismatch\w*)\b", re.I)
+_CLAIMS_BALANCED = re.compile(r"(?<!un)(?<!not )\b(?:is|are|looks?|appears?|seems?)\s+(?:to be\s+)?balanced\b|\bdebits (?:and|equal|match)", re.I)
+_CLAIMS_ALL_PASS = re.compile(r"\b(?:all|every)\s+(?:the\s+)?tests?\s+(?:passed|pass)\b|\bno\s+(?:test\s+)?failures?\b|\beverything\s+passed\b", re.I)
+_CLAIMS_CLEAN = re.compile(r"\bno\s+(?:vulnerabilit\w+|security\s+(?:issues|problems)|secrets?|issues\s+found)\b|\b(?:is|looks?)\s+(?:secure|clean|safe)\b", re.I)
+_CLAIMS_TRUE = re.compile(r"\b(?:is|was|are)\s+(?:true|correct|accurate|confirmed|verified)\b|\bconfirmed\b|\bsupported by\b", re.I)
+
+# "no discrepancies", "nothing missing", "without any mismatch" say the opposite of what the bare word says.
+_PROBLEM_NEGATED = re.compile(r"\b(?:no|not|nor|without|nothing|zero|free\s+of|any)\s+(?:\w+\s+){0,2}?(?:discrepanc\w+|mismatch\w*|missing)\b", re.I)
+
 
 def did_not_run(result: Any) -> bool:
     """True when the tool never produced a result. A runner that executed and reported failures (it has an exit_code)
@@ -48,24 +71,8 @@ def _label(name: str) -> str:
     return spec.label if spec else name
 
 
-def _reason(status: str, result: Dict[str, Any]) -> str:
-    text = (result.get("reason") or result.get("message") or result.get("error") or result.get("approval_prompt") or "").strip()
-    return text[:200]
-
-
-# ── contradictions with a tool that DID run ──────────────────────────────────────────────────────────────────
-# Only for results where a wrong sentence would mislead the user on something that matters. Each rule looks at the
-# tool's own numbers and the reply's wording; when they disagree the correction quotes the tool, not the model.
-
-_NEGATED_BALANCE = re.compile(r"\b(?:unbalanced|not\s+balanced|out\s+of\s+balance|doesn'?t\s+balance|does\s+not\s+balance|missing|discrepanc\w+|mismatch\w*)\b", re.I)
-_CLAIMS_BALANCED = re.compile(r"(?<!un)(?<!not )\b(?:is|are|looks?|appears?|seems?)\s+(?:to be\s+)?balanced\b|\bdebits (?:and|equal|match)", re.I)
-_CLAIMS_ALL_PASS = re.compile(r"\b(?:all|every)\s+(?:the\s+)?tests?\s+(?:passed|pass)\b|\bno\s+(?:test\s+)?failures?\b|\beverything\s+passed\b", re.I)
-_CLAIMS_CLEAN = re.compile(r"\bno\s+(?:vulnerabilit\w+|security\s+(?:issues|problems)|secrets?|issues\s+found)\b|\b(?:is|looks?)\s+(?:secure|clean|safe)\b", re.I)
-_CLAIMS_TRUE = re.compile(r"\b(?:is|was|are)\s+(?:true|correct|accurate|confirmed|verified)\b|\bconfirmed\b|\bsupported by\b", re.I)
-
-
-# "no discrepancies", "nothing missing", "without any mismatch" say the opposite of what the bare word says.
-_PROBLEM_NEGATED = re.compile(r"\b(?:no|not|nor|without|nothing|zero|free\s+of|any)\s+(?:\w+\s+){0,2}?(?:discrepanc\w+|mismatch\w*|missing)\b", re.I)
+def _reason(result: Dict[str, Any]) -> str:
+    return (result.get("reason") or result.get("message") or result.get("error") or "").strip()[:200]
 
 
 def _money(x: Any) -> str:
@@ -75,56 +82,30 @@ def _money(x: Any) -> str:
         return str(x)
 
 
-def contradiction_notes(reply: str, tool_outputs: Optional[Dict[str, Any]]) -> List[str]:
-    outputs = tool_outputs if isinstance(tool_outputs, dict) else {}
-    text = reply or ""
-    notes: List[str] = []
-
-    r = outputs.get("audit_ledger_verifier")
-    if isinstance(r, dict) and r.get("status") == "success" and "balanced" in r:
-        text = _PROBLEM_NEGATED.sub(" ", text)
-        if r["balanced"] and _NEGATED_BALANCE.search(text):
-            notes.append(f"Correction: the ledger check found it balanced (debits {_money(r.get('total_debits'))} equal credits {_money(r.get('total_credits'))}).")
-        elif not r["balanced"] and _CLAIMS_BALANCED.search(text) and not _NEGATED_BALANCE.search(text):
-            notes.append(f"Correction: the ledger check found it NOT balanced (debits {_money(r.get('total_debits'))}, credits {_money(r.get('total_credits'))}, difference {_money(r.get('difference'))}).")
-
-    r = outputs.get("test_runner")
-    if isinstance(r, dict) and isinstance(r.get("counts"), dict):
-        failed, passed = r["counts"].get("failed", 0) + r["counts"].get("error", 0), r["counts"].get("passed", 0)
-        if failed and _CLAIMS_ALL_PASS.search(text):
-            notes.append(f"Correction: pytest reported {failed} failing test(s) and {passed} passing.")
-
-    r = outputs.get("cyber_vulnerability_scanner")
-    if isinstance(r, dict) and r.get("status") in ("success", "degraded"):
-        found = len(r.get("code_findings") or []) + len(r.get("vulnerable_dependencies") or [])
-        if found and _CLAIMS_CLEAN.search(text):
-            notes.append(f"Correction: the scan reported {len(r.get('code_findings') or [])} code finding(s) and {len(r.get('vulnerable_dependencies') or [])} vulnerable package(s).")
-
-    r = outputs.get("fact_checker")
-    if isinstance(r, dict) and r.get("verdict") in ("insufficient_evidence", "insufficient", "contradicted", "mixed") and _CLAIMS_TRUE.search(text):
-        notes.append(f"Correction: the fact check's verdict was '{str(r['verdict']).replace('_', ' ')}', not confirmed.")
-    return notes
+def _sentence(text: str) -> str:
+    text = " ".join(text.split())
+    return text if text.endswith((".", "!", "?")) else text + "."
 
 
-def honesty_notes(reply: str, tool_outputs: Optional[Dict[str, Any]], agent_has_tools: bool = False) -> List[str]:
-    """Notes to append, each one a plain statement of fact taken from the tool results. Empty if the reply is already honest."""
+# ── a tool that did NOT run ──────────────────────────────────────────────────────────────────────────────────
+
+def not_run_findings(reply: str, outputs: Dict[str, Any]) -> List[Finding]:
     low = (reply or "").lower()
-    notes: List[str] = []
-    outputs = tool_outputs if isinstance(tool_outputs, dict) else {}
+    findings: List[Finding] = []
     succeeded = [n for n, r in outputs.items() if isinstance(r, dict) and not did_not_run(r)]
     for name, result in outputs.items():
         if not did_not_run(result):
             continue
         status = result["status"]
-        acknowledged = any(m in low for m in _ACKNOWLEDGES[status])
         overclaims = bool(_SUCCESS.search(reply or "")) and not succeeded
         if status == "approval_required" and _FALSE_APPROVAL.search(reply or ""):
             overclaims = True
-        if acknowledged and not overclaims:
+        if any(m in low for m in _ACKNOWLEDGES[status]) and not overclaims:
             continue
-        label, why = _label(name), _reason(status, result)
+        label, why = _label(name), _reason(result)
         if status == "approval_required":
-            body = f"{label} has not run. It needs your approval first."
+            prompt = (result.get("approval_prompt") or "").strip()
+            body = f"{label} has not run. It needs your approval first" + (f" ({prompt.rstrip('.')})." if prompt else ".")
         elif status == "needs_input":
             body = f"{label} did not run. {why}".strip()
         elif status == "blocked":
@@ -133,14 +114,74 @@ def honesty_notes(reply: str, tool_outputs: Optional[Dict[str, Any]], agent_has_
             body = f"{label} could not run. {why}".strip()
         else:
             body = f"{label} failed. {why}".strip()
-        notes.append(("Correction: " if overclaims else "Note: ") + body)
+        findings.append((CORRECTION if overclaims else NOTE, _sentence(body)))
+    return findings
+
+
+# ── a tool that DID run, contradicted by the reply ───────────────────────────────────────────────────────────
+# Only for results where a wrong sentence would mislead the user on something that matters.
+
+def contradiction_findings(reply: str, outputs: Dict[str, Any]) -> List[Finding]:
+    text = reply or ""
+    out: List[Finding] = []
+
+    r = outputs.get("audit_ledger_verifier")
+    if isinstance(r, dict) and r.get("status") == "success" and "balanced" in r:
+        check = _PROBLEM_NEGATED.sub(" ", text)
+        rows = f" ({r['rows']} rows checked)" if isinstance(r.get("rows"), int) else ""
+        if r["balanced"] and _NEGATED_BALANCE.search(check):
+            out.append((CORRECTION, _sentence(f"The ledger check found it balanced: debits {_money(r.get('total_debits'))} equal credits {_money(r.get('total_credits'))}{rows}")))
+        elif not r["balanced"] and _CLAIMS_BALANCED.search(check) and not _NEGATED_BALANCE.search(check):
+            issues = len(r.get("issues") or [])
+            out.append((CORRECTION, _sentence(f"The ledger check found it is NOT balanced: debits {_money(r.get('total_debits'))}, credits {_money(r.get('total_credits'))}, "
+                                              f"difference {_money(r.get('difference'))}{rows}" + (f", with {issues} row issue(s) flagged" if issues else ""))))
+
+    r = outputs.get("test_runner")
+    if isinstance(r, dict) and isinstance(r.get("counts"), dict):
+        failed, passed = r["counts"].get("failed", 0) + r["counts"].get("error", 0), r["counts"].get("passed", 0)
+        if failed and _CLAIMS_ALL_PASS.search(text):
+            out.append((CORRECTION, _sentence(f"Pytest ran and reported {passed} passed and {failed} failed, so the tests did not all pass")))
+
+    r = outputs.get("cyber_vulnerability_scanner")
+    if isinstance(r, dict) and r.get("status") in ("success", "degraded"):
+        code, deps = len(r.get("code_findings") or []), len(r.get("vulnerable_dependencies") or [])
+        if (code or deps) and _CLAIMS_CLEAN.search(text):
+            out.append((CORRECTION, _sentence(f"The scan reported {code} code finding(s) and {deps} vulnerable package(s), so the project is not clean")))
+
+    r = outputs.get("fact_checker")
+    if isinstance(r, dict) and r.get("verdict") in ("insufficient_evidence", "insufficient", "contradicted", "mixed") and _CLAIMS_TRUE.search(text):
+        verdict = str(r["verdict"]).replace("_", " ")
+        out.append((CORRECTION, _sentence(f"The fact check's verdict was '{verdict}', so the claim is not confirmed")))
+    return out
+
+
+def honesty_findings(reply: str, tool_outputs: Optional[Dict[str, Any]], agent_has_tools: bool = False) -> List[Finding]:
+    outputs = tool_outputs if isinstance(tool_outputs, dict) else {}
+    findings = not_run_findings(reply, outputs) + contradiction_findings(reply, outputs)
     # The agent has tools but none was chosen, and the reply still says an action was performed.
     if agent_has_tools and not outputs and _ACTION_CLAIM.search(reply or ""):
-        notes.append("Note: no tool was run for this request, so nothing was actually done.")
-    return notes + contradiction_notes(reply, outputs)
+        findings.append((CORRECTION, "No tool was run for this request, so nothing was actually done."))
+    return findings
 
 
 def apply_honesty_notes(reply: str, tool_outputs: Optional[Dict[str, Any]], agent_has_tools: bool = False) -> str:
-    """Return the reply with factual notes appended when it misreports what the tools did."""
-    notes = honesty_notes(reply, tool_outputs, agent_has_tools)
-    return reply if not notes else reply.rstrip() + "\n\n" + " ".join(notes)
+    """The reply, made consistent with what the tools did.
+
+    No problem: returned unchanged. Only notes: the reply plus a factual line. Any correction: the model's wording is
+    dropped and replaced by the tool-grounded statements (plus any notes), because leaving the false sentence in place
+    would still show and speak it.
+    """
+    findings = honesty_findings(reply, tool_outputs, agent_has_tools)
+    if not findings:
+        return reply
+    corrections = [t for kind, t in findings if kind == CORRECTION]
+    notes = [t for kind, t in findings if kind == NOTE]
+    if corrections:
+        logger.warning("Reply guard replaced a reply that contradicted its tools. Original: %r", (reply or "")[:500])
+        return " ".join(corrections + notes)
+    return reply.rstrip() + "\n\n" + " ".join("Note: " + n for n in notes)
+
+
+# Backwards-compatible names used by the tests and callers that want the plain lists.
+def honesty_notes(reply: str, tool_outputs: Optional[Dict[str, Any]], agent_has_tools: bool = False) -> List[str]:
+    return [("Correction: " if kind == CORRECTION else "Note: ") + text for kind, text in honesty_findings(reply, tool_outputs, agent_has_tools)]
