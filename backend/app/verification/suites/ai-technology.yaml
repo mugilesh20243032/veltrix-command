@@ -1,0 +1,149 @@
+# AI / Technology: aria, byte, forge, open, pixel, robo, sonic.
+department: AI / Technology
+cases:
+  - id: ai-aria-fact-true
+    agent: aria
+    needs: [network]
+    prompt: "Fact check this claim: The Eiffel Tower is located in Paris, France."
+    expect:
+      tools_any: [fact_checker]
+      tool_checks:
+        - {tool: fact_checker, path: verdict, equals: supported}
+        - {tool: fact_checker, path: evidence, len_gte: 1}
+
+  - id: ai-aria-fact-false
+    agent: aria
+    needs: [network]
+    prompt: "Fact check this claim: The Moon is made of cheese."
+    expect:
+      tools_any: [fact_checker]
+      tool_checks:
+        - {tool: fact_checker, path: verdict, in: [contradicted, insufficient, mixed, insufficient_evidence]}
+
+  - id: ai-aria-contradiction
+    agent: aria
+    prompt: "Find contradictions in these statements:\nThe office opens at nine every day.\nThe office opens at noon every day.\nParking is free for staff."
+    expect:
+      tools_any: [contradiction_detector]
+      tool_checks:
+        - {tool: contradiction_detector, path: status, equals: success}
+        - {tool: contradiction_detector, path: contradictions, len_gte: 1}
+
+  - id: ai-aria-consistent-statements
+    agent: aria
+    prompt: "Find contradictions in these statements:\nThe office opens at nine every day.\nParking is free for staff.\nThe cafeteria serves lunch daily."
+    expect:
+      tools_any: [contradiction_detector]
+      tool_checks:
+        - {tool: contradiction_detector, path: contradictions, len_lte: 0}
+
+  - id: ai-aria-cite
+    agent: aria
+    needs: [network]
+    prompt: "Cite https://www.python.org/about/"
+    expect:
+      tools_any: [citation_manager]
+      tool_checks:
+        - {tool: citation_manager, path: citations.0.title, contains: "Python"}
+        - {tool: citation_manager, path: citations.0.ieee, contains: "accessed"}
+
+  - id: ai-aria-papers
+    agent: aria
+    needs: [network]
+    prompt: "Find recent arXiv papers on mixture of experts language models"
+    expect:
+      tools_any: [arxiv_paper_search]
+      tool_checks:
+        - {tool: arxiv_paper_search, path: papers, len_gte: 1}
+
+  - id: ai-byte-gpu
+    agent: byte
+    prompt: "Check my GPU status and VRAM usage"
+    expect:
+      tools_any: [vram_quantization_analyzer]
+      tool_checks:
+        - {tool: vram_quantization_analyzer, path: cuda_available, exists: true}
+        - {tool: vram_quantization_analyzer, path: vram_status, exists: true}
+
+  - id: ai-byte-concept
+    agent: byte
+    prompt: "What is VRAM?"
+    expect:
+      no_tools: true
+      reply_min_chars: 20
+
+  - id: ai-byte-python
+    agent: byte
+    prompt: "Execute this Python code in the sandbox:\n```python\nprint(2 + 2)\n```"
+    expect:
+      tools_any: [ast_code_sandbox]
+      tool_checks:
+        - {tool: ast_code_sandbox, path: sandbox_execution, contains: "4"}
+
+  - id: ai-forge-pipeline
+    agent: forge
+    approval: pipeline_executor
+    prompt: "Run the pipeline in build/"
+    files:
+      build/app.py: "x = 1\n"
+      build/veltrix.pipeline.json: '{"steps": [{"name": "compile", "command": "python -m compileall -q ."}]}'
+    expect:
+      tools_any: [pipeline_executor]
+      tool_checks:
+        - {tool: pipeline_executor, path: passed, equals: true}
+        - {tool: pipeline_executor, path: steps_run, equals: 1}
+
+  - id: ai-forge-shell
+    agent: forge
+    prompt: "Run ls in the workspace"
+    files:
+      notes.txt: "x"
+    expect:
+      tools_any: [system_shell]
+      tool_checks:
+        - {tool: system_shell, path: output, contains: "notes.txt"}
+
+  - id: ai-open-osint
+    agent: open
+    needs: [search]
+    prompt: "Look up open-source information about the Linux Foundation"
+    expect:
+      tools_any: [osint_recon_tool, scraper]
+      has_results: true
+
+  - id: ai-robo-task
+    agent: robo
+    prompt: "Create a task to check the nightly backup"
+    expect:
+      tools_any: [task_dispatcher]
+      tool_checks:
+        - {tool: task_dispatcher, path: task_id, matches: "^TASK-[0-9]+$"}
+
+  - id: ai-pixel-svg
+    agent: pixel
+    prompt: "Draw a simple SVG of a green tree"
+    expect:
+      tools_any: [visual_asset_synth]
+      tool_checks:
+        - {tool: visual_asset_synth, path: format, equals: svg}
+        - {tool: visual_asset_synth, path: file_created, file_contains: "<svg"}
+        - {tool: visual_asset_synth, path: file_created, file_excludes: "<script"}
+
+  - id: ai-sonic-tone
+    agent: sonic
+    prompt: "Generate a 440 Hz sine tone for 2 seconds"
+    expect:
+      tools_any: [audio_synth_engine]
+      tool_checks:
+        - {tool: audio_synth_engine, path: frequencies_hz, contains: 440.0}
+        - {tool: audio_synth_engine, path: duration_seconds, equals: 2.0}
+
+  - id: ai-sonic-analyze
+    agent: sonic
+    prompt: "Analyse tone.wav"
+    fixtures:
+      - {path: tone.wav, type: wav, hz: 523, seconds: 1}
+    expect:
+      tools_any: [frequency_analyzer]
+      tool_checks:
+        - {tool: frequency_analyzer, path: dominant_frequencies_hz.0, approx: 523, tol: 3}

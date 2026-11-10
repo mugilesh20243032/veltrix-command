@@ -1,4 +1,5 @@
 import os
+import re
 import asyncio
 import logging
 import time
@@ -227,6 +228,10 @@ class ToolExecutor:
         report_progress("Searching the web")
         try:
             results = await global_search_service.multi_query_search(query, max_results_per_query=4)
+            if not results:
+                return {"status": "no_results", "tool": tool_name, "query": query, "results_count": 0, "search_results": [],
+                        "note": "The web search found NO results. Tell the user no sources were found. Do not answer as if you had "
+                                "looked something up, and do not present anything from memory as current information."}
             return {"status": "success", "tool": tool_name, "query": query, "multi_query_executed": True,
                     "results_count": len(results), "search_results": results}
         except Exception as e:
@@ -248,23 +253,39 @@ class ToolExecutor:
 
     async def _tool_browser_automation(self, agent_key: str, tool_name: str, query: str) -> Dict[str, Any]:
         from backend.app.services.browser_service import global_browser_service
+        url = self._url_in(query)
         report_progress("Opening the page")
-        _common.assert_public_url(query.strip())
-        res = await global_browser_service.extract_page_text(query)
-        return {"status": "success", "tool": tool_name, "url": query, "extraction": res}
+        _common.assert_public_url(url)
+        res = await global_browser_service.extract_page_text(url)
+        return {"status": "success", "tool": tool_name, "url": url, "extraction": res}
 
     async def _tool_page_reader(self, agent_key: str, tool_name: str, query: str) -> Dict[str, Any]:
         from backend.app.services.browser_service import global_browser_service
+        url = self._url_in(query)
         report_progress("Reading the page")
-        _common.assert_public_url(query.strip())
-        res = await global_browser_service.extract_page_text(query)
+        _common.assert_public_url(url)
+        res = await global_browser_service.extract_page_text(url)
         content_preview = res.get("extracted_text", "")[:1500] if isinstance(res, dict) else str(res)[:1500]
-        return {"status": "success", "tool": tool_name, "url": query, "content": content_preview}
+        return {"status": "success", "tool": tool_name, "url": url, "content": content_preview}
+
+    @staticmethod
+    def _url_in(query: str) -> str:
+        """The web address a sentence refers to ('Read https://example.org and summarise' -> the URL), or ask for one."""
+        urls = _common.find_urls(query)
+        if urls:
+            return urls[0]
+        bare = query.strip()
+        if re.fullmatch(r"[\w.-]+\.[a-z]{2,}(/\S*)?", bare, re.I):
+            return bare
+        raise ToolNeedsInput("Give me the web address (a full link such as https://example.org) of the page to open.")
 
     async def _tool_arxiv_paper_search(self, agent_key: str, tool_name: str, query: str) -> Dict[str, Any]:
         from backend.app.services.academic_service import global_academic_service
         report_progress("Searching academic papers")
-        papers = global_academic_service.search_academic(query, max_results=5)
+        papers = await asyncio.to_thread(global_academic_service.search_academic, query, 5)
+        if not papers:
+            return {"status": "no_results", "tool": tool_name, "query": query, "papers": [],
+                    "note": "No papers were found for this topic. Tell the user nothing was found; do not invent papers or authors."}
         return {"status": "success", "tool": tool_name, "query": query, "papers": papers}
 
     async def _tool_deep_search(self, agent_key: str, tool_name: str, query: str) -> Dict[str, Any]:
@@ -358,18 +379,21 @@ class ToolExecutor:
 
     async def _tool_ast_code_sandbox(self, agent_key: str, tool_name: str, query: str) -> Dict[str, Any]:
         from backend.app.security.sandbox_manager import global_sandbox_manager
+        code = _common.extract_python(query)
         report_progress("Running code in the sandbox")
-        res = await global_sandbox_manager.execute_python_code(query)
+        res = await global_sandbox_manager.execute_python_code(code)
         return {"status": "success", "tool": tool_name, "sandbox_execution": res}
 
     async def _tool_security_jail_checker(self, agent_key: str, tool_name: str, query: str) -> Dict[str, Any]:
         from backend.app.security.sandbox import global_security_sandbox
-        target = query if query else os.getcwd()
+        target = _common.extract_path_candidate(query)
+        if not target:
+            raise ToolNeedsInput("Tell me which path to check, for example ../notes.txt or /etc/passwd.")
         try:
             jailed = global_security_sandbox.validate_path_jail(target)
-            return {"status": "success", "tool": tool_name, "jailed_path": jailed, "contained": True}
+            return {"status": "success", "tool": tool_name, "path": target, "jailed_path": jailed, "contained": True}
         except Exception as e:
-            return {"status": "violation", "tool": tool_name, "error": str(e), "contained": False}
+            return {"status": "violation", "tool": tool_name, "path": target, "error": str(e), "contained": False}
 
     async def _tool_cipher_encryption_tool(self, agent_key: str, tool_name: str, query: str) -> Dict[str, Any]:
         import hashlib

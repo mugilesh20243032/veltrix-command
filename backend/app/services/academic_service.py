@@ -1,3 +1,4 @@
+import re
 import urllib.request
 import urllib.parse
 import json
@@ -6,6 +7,17 @@ import logging
 from typing import Dict, Any, List, Optional
 
 logger = logging.getLogger(__name__)
+
+_FILLER = {"find", "search", "look", "get", "show", "give", "me", "please", "recent", "latest", "new", "newest", "papers", "paper", "arxiv",
+           "research", "studies", "study", "articles", "article", "publications", "on", "about", "for", "the", "a", "an", "of", "any", "some",
+           "can", "you", "i", "want", "need", "to", "and", "in", "with", "literature", "survey", "write", "short", "note"}
+
+
+def topic_of(request: str) -> str:
+    """The subject of a request: 'Find recent arXiv papers on mixture of experts models' -> 'mixture experts models'."""
+    words = [w for w in re.findall(r"[A-Za-z0-9][A-Za-z0-9\-+.]*", request or "") if w.lower() not in _FILLER]
+    return " ".join(words) or (request or "").strip()
+
 
 class AcademicService:
     """
@@ -27,6 +39,7 @@ class AcademicService:
     """
     def search_academic(self, query: str, max_results: int = 5) -> List[Dict[str, Any]]:
         """Searches academic repositories (ArXiv + OpenAlex) and returns deduplicated research paper metadata."""
+        query = topic_of(query)
         arxiv_results = self._search_arxiv(query, max_results=max_results)
         openalex_results = self._search_openalex(query, max_results=max_results)
 
@@ -47,8 +60,10 @@ class AcademicService:
     def _search_arxiv(self, query: str, max_results: int = 5) -> List[Dict[str, Any]]:
         """Queries ArXiv XML API."""
         try:
-            encoded = urllib.parse.quote(query)
-            url = f"http://export.arxiv.org/api/query?search_query=all:{encoded}&start=0&max_results={max_results}"
+            # arXiv's `all:` field takes ONE term; a sentence would silently search only its first word. Require each key term.
+            terms = [w for w in query.split() if len(w) > 2][:4] or [query]
+            search = "+AND+".join("all:" + urllib.parse.quote(w) for w in terms)
+            url = f"http://export.arxiv.org/api/query?search_query={search}&start=0&max_results={max_results}"
             req = urllib.request.Request(url, headers={"User-Agent": "VELTRIX AI Corp Academic Bot"})
 
             with urllib.request.urlopen(req, timeout=8) as response:

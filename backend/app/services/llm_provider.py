@@ -22,7 +22,8 @@ except Exception:
 
 class BaseLLMProvider(abc.ABC):
     @abc.abstractmethod
-    async def generate(self, prompt: str, system_prompt: str = "", temperature: float = 0.3, max_tokens: int = 1024) -> str:
+    async def generate(self, prompt: str, system_prompt: str = "", temperature: float = 0.3, max_tokens: int = 1024,
+                       timeout: Optional[float] = None) -> str:
         pass
 
     @abc.abstractmethod
@@ -124,7 +125,9 @@ class LocalGPUProvider(BaseLLMProvider):
         # Cap recommendations at max 2 specialists (1 primary, optional 1 secondary)
         return matched[:2]
 
-    async def generate(self, prompt: str, system_prompt: str = "", temperature: float = 0.3, max_tokens: int = 1024) -> str:
+    async def generate(self, prompt: str, system_prompt: str = "", temperature: float = 0.3, max_tokens: int = 1024,
+                       timeout: Optional[float] = None) -> str:
+        """`timeout` (seconds) overrides the client's 15 s default for one call, e.g. a tool drafting a long document."""
         messages = []
         if system_prompt:
             messages.append({"role": "system", "content": system_prompt})
@@ -139,7 +142,7 @@ class LocalGPUProvider(BaseLLMProvider):
 
         try:
             url = f"{self.base_url.rstrip('/')}/chat/completions"
-            response = await self.client.post(url, json=payload)
+            response = await self.client.post(url, json=payload, **({"timeout": httpx.Timeout(timeout, connect=1.0)} if timeout else {}))
             if response.status_code == 200:
                 data = response.json()
                 self.last_completion_source = "llm"

@@ -11,6 +11,9 @@ from backend.app.events import run_events
 
 logger = logging.getLogger(__name__)
 
+# "create a task to ...", "add a new task ...", "queue a task", "remind me to ..." : a request for Maya to record a task.
+TASK_REQUEST = re.compile(r"\b(?:create|add|make|queue|schedule|set\s*up|open|log|file)\s+(?:a\s+|an\s+|the\s+|new\s+|another\s+)*(?:new\s+)?(?:task|to-?do|ticket)\b|\bnew\s+task\b|\bremind\s+me\s+to\b", re.I)
+
 def enforce_max_sentences(text: str, max_sentences: int = 4) -> str:
     """Enforces strict sentence boundary limits (<= 4 sentences) for human-like spoken responses while preserving emotion tags."""
     if not text:
@@ -489,6 +492,15 @@ async def intent_classifier_node(state: AgenticState) -> AgenticState:
         state["recommended_agents"] = []
         return state
 
+    # Creating a task is Maya's own job (her task_dispatcher tool). Without this the hybrid router keyword-matches the task's
+    # subject ("audit the login flow") and recommends an unrelated specialist instead of creating the task.
+    if current_agent == "maya" and TASK_REQUEST.search(p_lower):
+        state["intent"] = "MAYA_DIRECT"
+        state["target_agent"] = "maya"
+        state["current_agent"] = "maya"
+        state["recommended_agents"] = []
+        return state
+
     # Step G: Hybrid Agent Routing (Flow 2: Neo4j Graph + Qdrant RAG + Capability Scoring + Confidence Check + Self-Correction)
     from backend.app.agents.hybrid_router import global_hybrid_router
     routing_result = global_hybrid_router.route_query(norm_input, history)
@@ -640,11 +652,13 @@ async def subagent_tool_classifier_node(state: AgenticState) -> AgenticState:
             state["sub_intent"] = "AGENT_DISCOVERY_ROUTING"
             state["selected_tools"] = ["agent_search"]
             state["tool_execution_plan"] = "Perform agent discovery and lookup for user recommendation."
-        else:
-            state["sub_intent"] = "GENERAL_MAYA_CONVERSATION"
-            state["selected_tools"] = []
-            state["tool_execution_plan"] = "Conversational response using Maya central companion knowledge and conversation history."
-        return state
+            return state
+        # Anything else: default to plain conversation, then fall through to the same registry-driven tool selector the
+        # specialists use, so Maya's other declared tools (task_dispatcher, system_health_audit, memory_retriever) are
+        # reachable. Previously they were declared but could never be chosen.
+        state["sub_intent"] = "GENERAL_MAYA_CONVERSATION"
+        state["selected_tools"] = []
+        state["tool_execution_plan"] = "Conversational response using Maya central companion knowledge and conversation history."
 
     if intent == "CONVERSATION_CLOSE":
         state["sub_intent"] = "CONVERSATION_CLOSE"
@@ -719,6 +733,24 @@ async def subagent_tool_classifier_node(state: AgenticState) -> AgenticState:
             state["tool_execution_plan"] = "Execute live GPU/VRAM hardware telemetry tool and synthesize natural response."
             return state
 
+    # Unambiguous: a fenced code block plus "run / execute / test" for an agent that has the sandbox. A small model sometimes
+    # describes running the code in its plan yet leaves selected_tools empty, so this case is decided by rule, not by hope.
+    if "ast_code_sandbox" in available_tools and "```" in effective_task and re.search(r"\b(?:run|execute|execution|test|evaluate|try)\b", p_lower):
+        state["sub_intent"] = "RUN_CODE"
+        state["selected_tools"] = ["ast_code_sandbox"]
+        state["tool_execution_plan"] = "Run the code block in the sandbox."
+        return state
+
+    # Explicit commands ("Run ls", "add objective: ...", "Review the code in x/") are matched by the trigger rules stored with each
+    # tool in the registry. A small model sometimes answers such a request in prose and leaves selected_tools empty.
+    from backend.app.tools.registry import triggered_tools
+    triggered = triggered_tools(effective_task, available_tools)
+    if triggered:
+        state["sub_intent"] = "EXPLICIT_TOOL_REQUEST"
+        state["selected_tools"] = triggered
+        state["tool_execution_plan"] = "The request names these tools' actions explicitly: " + ", ".join(triggered)
+        return state
+
     # The model chooses among the agent's tools using the registry's own descriptions (the single source of truth).
     from backend.app.tools.registry import selector_description
     tool_desc_lines = [f"- {t}: {selector_description(t)}" for t in available_tools]
@@ -730,7 +762,8 @@ async def subagent_tool_classifier_node(state: AgenticState) -> AgenticState:
         f"Available Tools & Scopes:\n{tool_desc_text}\n\n"
         "TASK:\n"
         "Analyze the user query and select ONLY the tools needed to accomplish the exact intent.\n"
-        "If the user query is conversational, conceptual, advisory, or does not require any tool, return an empty list for selected_tools (e.g. []).\n"
+        "RULE: when the request matches a tool's description above, that tool MUST appear in selected_tools. If your execution_plan says "
+        "you will use a tool, it must be listed there. Use [] ONLY for greetings, definitions, opinions or questions no tool can answer.\n"
         "Respond ONLY in valid JSON:\n"
         '{\n  "sub_intent": "SHORT_INTENT_NAME",\n  "selected_tools": ["tool1"] or [],\n  "execution_plan": "brief plan"\n}\n'
     )
@@ -822,6 +855,9 @@ async def handoff_and_execution_node(state: AgenticState) -> AgenticState:
         runtime = AgentRuntime("maya")
         res = await runtime.execute_task_with_tools(user_input, selected_tools=selected_tools, sub_intent=sub_intent, conversation_history=history)
         state["agent_response"] = res.get("result", "")
+        # Maya's own tools (task_dispatcher, system_health_audit...) ran inside the runtime; report what they did so the API,
+        # the UI's tool cards and the reply check can see it. Previously this was dropped.
+        state["tool_outputs"] = res.get("tool_outputs", {}) or {}
         logger.info(f"⚡ [EXECUTION TRACE] maya_response: '{state['agent_response'][:100]}...'")
         return state
 
@@ -939,10 +975,9 @@ async def concise_formatter_node(state: AgenticState) -> AgenticState:
     state["agent_response"] = res["conversational_text"]
 
     # Compare what the reply says with what the tools actually did, and correct it if they disagree.
-    if target_agent != "maya":
-        from backend.app.agents.reply_guard import apply_honesty_notes
-        definition = global_agent_registry.get_agent_definition(target_agent) or {}
-        state["agent_response"] = apply_honesty_notes(state["agent_response"], state.get("tool_outputs"), bool(definition.get("tools")))
+    from backend.app.agents.reply_guard import apply_honesty_notes
+    definition = global_agent_registry.get_agent_definition(target_agent) or {}
+    state["agent_response"] = apply_honesty_notes(state["agent_response"], state.get("tool_outputs"), bool(definition.get("tools")))
     return state
 
 async def auditor_node(state: AgenticState) -> AgenticState:

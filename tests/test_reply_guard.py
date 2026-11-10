@@ -133,6 +133,36 @@ def test_the_discarded_text_is_logged_so_it_can_be_investigated(caplog):
     assert any("unbalanced and the Sales row is missing" in r.getMessage() for r in caplog.records)
 
 
+def test_an_answer_that_ignores_an_empty_search_gets_a_note_saying_it_is_unsourced():
+    empty = {"web_search": {"status": "no_results", "search_results": []}}
+    reply = "NASA is on track to return humans to the Moon by 2024 with an ambitious schedule."
+    out = apply_honesty_notes(reply, empty, True)
+    assert out.startswith(reply) and "Note: Web search found no results, so the answer above is not based on any source" in out
+    honest = "I searched but could not find any sources about that, so I can't give you current news."
+    assert apply_honesty_notes(honest, empty, True) == honest
+    assert apply_honesty_notes("Okay.", empty, True) == "Okay."                      # too short to be an answer
+    assert apply_honesty_notes(reply, {"web_search": {"status": "success", "search_results": [{"url": "u"}]}}, True) == reply
+
+
+def test_a_reply_that_says_it_created_a_task_when_no_tool_ran_is_replaced():
+    out = apply_honesty_notes("I've created a task to audit the login flow and assigned it to Sentinel.", {}, agent_has_tools=True)
+    assert out == "No tool was run for this request, so nothing was actually done."
+    for fine in ("I've written a plan for the audit.", "A task like that would take a day.", "Here is how I would create a task."):
+        assert apply_honesty_notes(fine, {}, agent_has_tools=True) == fine
+    made = {"task_dispatcher": {"status": "success", "task_id": "TASK-001"}}
+    assert apply_honesty_notes("I've created a task for you: TASK-001.", made, True) == "I've created a task for you: TASK-001."
+
+
+def test_recounting_a_conversation_the_memory_tool_could_not_find_is_replaced():
+    nothing = {"memory_retriever": {"status": "degraded", "memories": []}}
+    out = apply_honesty_notes("Last week, we discussed the performance optimization strategies for our GPU projects.", nothing, True)
+    assert out == "I have no saved memory of that conversation, so I can't recall what was discussed."
+    assert apply_honesty_notes("I don't have any record of that, sorry.", nothing, True) == "I don't have any record of that, sorry."
+    found = {"memory_retriever": {"status": "success", "memories": [{"content": "GPU talk"}]}}
+    reply = "As we discussed, the GPU was running hot."
+    assert apply_honesty_notes(reply, found, True) == reply                           # a real memory was retrieved: fine
+
+
 def test_malformed_tool_outputs_never_crash_the_guard():
     for outputs in (None, {"x": None}, {"x": "oops"}, {"x": {"status": None}}, []):
         assert apply_honesty_notes("fine", outputs, True) == "fine"

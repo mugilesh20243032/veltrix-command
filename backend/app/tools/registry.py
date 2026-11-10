@@ -6,8 +6,11 @@ no honest implementation yet). Unavailable tools are never executed and never re
 When a tool gets a real implementation, flip its status here and add a test. The agent roster, the API catalog
 and the UI all read from this registry, so nothing else lists tools.
 """
-from dataclasses import dataclass, asdict
-from typing import Dict, List, Optional
+import re
+from dataclasses import asdict, dataclass, replace
+from typing import Dict, List, Optional, Sequence, Tuple
+
+from backend.app.tools.triggers import TRIGGERS
 
 READY = "ready"
 UNAVAILABLE = "unavailable"
@@ -28,9 +31,12 @@ class ToolSpec:
     reason: str = ""            # why it is unavailable / what is needed
     needs_approval: bool = False
     approval_prompt: str = ""   # what the user is shown before approving
+    triggers: Tuple[str, ...] = ()   # phrasings that unambiguously mean "use this tool" (see tools/triggers.py)
 
     def public(self) -> dict:
-        return asdict(self)
+        data = asdict(self)
+        data.pop("triggers", None)       # an implementation detail, not something the catalog or UI needs
+        return data
 
 
 def _ready(name, label, description, category, kind=READ, needs_approval=False, approval_prompt="") -> ToolSpec:
@@ -56,7 +62,7 @@ _SPECS: List[ToolSpec] = [
     _ready("emerging_tech_scanner", "Tech scanner", "Searches the web for recent breakthroughs on a topic.", "Research"),
     _ready("live_news_aggregator", "News search", "Searches the web for breaking news on a topic.", "Research"),
     _ready("social_trend_analyzer", "Trend search", "Searches the web for what is trending on a topic.", "Research"),
-    _ready("osint_recon_tool", "Open-source search", "Searches the open web about a subject.", "Research"),
+    _ready("osint_recon_tool", "Open-source search", "Use when the user asks to look up, research or find information about a person, company, organization or topic on the web: searches the open web about the subject.", "Research"),
     _ready("source_analyzer", "Source quality", "Rates how trustworthy a source domain is.", "Research"),
     _ready("stock_market_lookup", "Market quote", "Latest quote for tickers written in capitals (Finnhub, needs a free FINNHUB_API_KEY); otherwise a web search.", "Finance"),
     # ── Memory & knowledge (real) ────────────────────────────────────────────────────────────────────────────
@@ -71,15 +77,15 @@ _SPECS: List[ToolSpec] = [
     _ready("vram_quantization_analyzer", "GPU / VRAM check", "Use only when the request is about GPU, VRAM, CUDA, GPU memory or graphics hardware: reads live GPU and VRAM state and CUDA availability.", "System"),
     _ready("event_listener", "Event log", "Reads the most recent system events.", "System"),
     _ready("agent_search", "Agent lookup", "Use only for finding which registered specialist agent matches a request.", "System"),
-    _ready("ast_code_sandbox", "Code sandbox", "Runs Python in an isolated sandbox with limits.", "Engineering", kind=WRITE),
+    _ready("ast_code_sandbox", "Code sandbox", "Use when the user asks to run, execute or test Python code (code in a ``` block): runs it in an isolated sandbox with limits.", "Engineering", kind=WRITE),
     _ready("security_jail_checker", "Path jail check", "Checks that a path stays inside the allowed workspace.", "Security"),
     _ready("cipher_encryption_tool", "Hash", "Computes a SHA-256 hash of the input.", "Security"),
     _ready("db_schema_inspector", "Schema inspector", "Lists the application's database tables and columns.", "Engineering"),
 
     # ── Drafting & creative (the model writes, the tool validates and saves a real file) ─────────────────────────
-    _ready("doc_gen", "Document writer", "Drafts a document with the language model and saves it as a Markdown file.", "Documents", WRITE),
-    _ready("technical_doc_gen", "Technical writer", "Drafts technical documentation and saves it as a Markdown file.", "Documents", WRITE),
-    _ready("press_release_gen", "Press release writer", "Drafts a press release and saves it as a Markdown file.", "Documents", WRITE),
+    _ready("doc_gen", "Document writer", "Use whenever the user asks to write, draft or prepare a document, report, brief, memo, note or article: drafts it with the language model and saves it as a Markdown file.", "Documents", WRITE),
+    _ready("technical_doc_gen", "Technical writer", "Use whenever the user asks for technical documentation, API docs, a README or a how-to guide: drafts it and saves it as a Markdown file.", "Documents", WRITE),
+    _ready("press_release_gen", "Press release writer", "Use whenever the user asks for a press release or announcement: drafts it and saves it as a Markdown file.", "Documents", WRITE),
     _ready("architecture_blueprint_gen", "Architecture blueprint", "Drafts an architecture document and saves it as a Markdown file.", "Documents", WRITE),
     _ready("narrative_generator", "Story engine", "Plans a narrative (premise, characters, acts, opening scene) and saves it.", "Creative", WRITE),
     _ready("css_glassmorphic_gen", "Style generator", "Writes a CSS stylesheet from a description; rejects unsafe or broken CSS.", "Engineering", WRITE),
@@ -116,16 +122,27 @@ _SPECS: List[ToolSpec] = [
     _ready("okr_tracker", "OKR tracker", "Stores your objectives and key results and tracks progress.", "Strategy", WRITE),
 
     # ── Operations ───────────────────────────────────────────────────────────────────────────────────────────────
-    _ready("task_dispatcher", "Task dispatcher", "Creates a task in the task centre, optionally assigned to a named agent.", "Operations", WRITE),
-    _ready("task_repair", "Task repair", "Asks Phoenix to run its recovery strategy on a failed or stuck task.", "Operations", WRITE),
+    _ready("task_dispatcher", "Task dispatcher", "Use whenever the user asks to create, add, queue or schedule a task or to-do: creates it in the task centre, optionally assigned to a named agent.", "Operations", WRITE),
+    _ready("task_repair", "Task repair", "Use when the user asks to repair, retry or recover a failed or stuck task (it needs the TASK id): asks Phoenix to run its recovery strategy.", "Operations", WRITE),
     _ready("context_reset", "Context reset", "Use when the user asks to reset, clear or start over this conversation: clears its history and specialist sessions.", "Operations", DESTRUCTIVE,
            needs_approval=True, approval_prompt="Clear this conversation's memory (history, pending handoffs and specialist sessions). It cannot be undone."),
-    _ready("agent_restart", "Agent restart", "Ends a specialist's working session so it starts fresh.", "Operations", DESTRUCTIVE,
+    _ready("agent_restart", "Agent restart", "Use when the user asks to restart, reboot or reset a specific specialist agent: ends its working session so it starts fresh.", "Operations", DESTRUCTIVE,
            needs_approval=True, approval_prompt="End the specialist's current working session in this conversation. It starts fresh on the next request."),
 ]
 
+_unknown = set(TRIGGERS) - {s.name for s in _SPECS}
+assert not _unknown, f"trigger rules for tools that do not exist: {sorted(_unknown)}"
+_SPECS = [replace(s, triggers=tuple(TRIGGERS.get(s.name, ()))) for s in _SPECS]
 TOOLS: Dict[str, ToolSpec] = {s.name: s for s in _SPECS}
 assert len(TOOLS) == len(_SPECS), "duplicate tool name in registry"
+
+_COMPILED: Dict[str, List["re.Pattern[str]"]] = {s.name: [re.compile(p, re.I) for p in s.triggers] for s in _SPECS}
+
+
+def triggered_tools(message: str, available: Sequence[str]) -> List[str]:
+    """Tools (among `available`) that the message unambiguously asks for, in the agent's own order."""
+    text = message or ""
+    return [name for name in available if any(rx.search(text) for rx in _COMPILED.get(name, ()))]
 
 
 def selector_description(name: str) -> str:

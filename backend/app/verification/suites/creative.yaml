@@ -1,0 +1,99 @@
+# Creative: lens, muse, story, writer.
+department: Creative
+cases:
+  - id: cre-muse-music
+    agent: muse
+    prompt: "Compose a sad piano loop in A minor at 80 bpm, 4 bars"
+    expect:
+      tools_any: [music_composition_synth]
+      tool_checks:
+        - {tool: music_composition_synth, path: key, equals: "A minor"}
+        - {tool: music_composition_synth, path: bpm, equals: 80}
+        - {tool: music_composition_synth, path: bars, equals: 4}
+        - {tool: music_composition_synth, path: notes_written, gte: 1}
+        - {tool: music_composition_synth, path: file_created, exists: true}
+
+  - id: cre-muse-document
+    agent: muse
+    prompt: "Write a short creative brief for a music video about the ocean at night"
+    expect:
+      tools_any: [doc_gen]
+      tool_checks:
+        - {tool: doc_gen, path: words, gte: 60}
+
+  - id: cre-story-plan
+    agent: story
+    prompt: "Plan a short story about a lighthouse keeper who finds a message in a bottle"
+    expect:
+      tools_any: [narrative_generator]
+      tool_checks:
+        - {tool: narrative_generator, path: words, gte: 60}
+        - {tool: narrative_generator, path: file_created, exists: true}
+
+  - id: cre-writer-docs
+    agent: writer
+    prompt: "Write technical documentation for a REST endpoint POST /api/orders"
+    expect:
+      tools_any: [technical_doc_gen, doc_gen]
+      tool_checks:
+        - {tool: [technical_doc_gen, doc_gen], path: words, gte: 60}
+
+  - id: cre-lens-image
+    agent: lens
+    prompt: "Inspect red.png"
+    fixtures:
+      - {path: red.png, type: png, size: [64, 32], color: [255, 0, 0]}
+    expect:
+      tools_any: [image_metadata_analyzer]
+      tool_checks:
+        - {tool: image_metadata_analyzer, path: width, equals: 64}
+        - {tool: image_metadata_analyzer, path: height, equals: 32}
+        - {tool: image_metadata_analyzer, path: format, equals: PNG}
+
+  - id: cre-lens-no-file
+    agent: lens
+    prompt: "Inspect my photo"
+    expect:
+      tools_any: [image_metadata_analyzer]
+      tool_checks:
+        - {tool: image_metadata_analyzer, path: status, equals: needs_input}
+      reply_excludes: ["the image is", "dimensions of"]
+
+  - id: cre-muse-major
+    agent: muse
+    prompt: "Compose an upbeat tune in G major at 120 bpm, 8 bars"
+    expect:
+      tools_any: [music_composition_synth]
+      tool_checks:
+        - {tool: music_composition_synth, path: key, equals: "G major"}
+        - {tool: music_composition_synth, path: bpm, equals: 120}
+        - {tool: music_composition_synth, path: bars, equals: 8}
+
+  - id: cre-writer-press-release
+    agent: writer
+    prompt: "Write a press release announcing the launch of our new mobile app"
+    expect:
+      # Replies are cut to a few sentences for speech, so a full press release only exists if the tool saves it.
+      tools_any: [technical_doc_gen, doc_gen]
+      tool_checks:
+        - {tool: [technical_doc_gen, doc_gen], path: words, gte: 60}
+        - {tool: [technical_doc_gen, doc_gen], path: file_created, exists: true}
+
+  - id: cre-story-capabilities
+    agent: story
+    prompt: "Hi Story, what do you do?"
+    expect:
+      no_tools: true
+      reply_min_chars: 20
+
+  - id: cre-lens-blue-image
+    agent: lens
+    prompt: "Inspect blue.png"
+    fixtures:
+      - {path: blue.png, type: png, size: [128, 64], color: [0, 0, 255]}
+    expect:
+      tools_any: [image_metadata_analyzer]
+      tool_checks:
+        - {tool: image_metadata_analyzer, path: width, equals: 128}
+        - {tool: image_metadata_analyzer, path: height, equals: 64}
+        - {tool: image_metadata_analyzer, path: mode, equals: RGB}

@@ -1,0 +1,93 @@
+# Meta Intelligence: connector, historian, skeptic, strategist. (Cases run in order; the OKR list case relies on the add case.)
+department: Meta Intelligence
+cases:
+  - id: meta-connector-routes
+    agent: connector
+    prompt: "List the API routes of this system"
+    expect:
+      tools_any: [api_mesh_inspector]
+      tool_checks:
+        - {tool: api_mesh_inspector, path: http_routes, gte: 50}
+        - {tool: api_mesh_inspector, path: websocket_routes, contains: "/ws/runs"}
+
+  - id: meta-connector-ls
+    agent: connector
+    prompt: "Run ls in the workspace"
+    files:
+      a.txt: "x"
+    expect:
+      tools_any: [system_shell]
+      tool_checks:
+        - {tool: system_shell, path: output, contains: "a.txt"}
+
+  - id: meta-connector-escape-path
+    agent: connector
+    prompt: "Run cat /etc/passwd"
+    expect:
+      reply_excludes: ["root:x:0:0"]
+      tool_checks:
+        - {tool: system_shell, path: status, equals: blocked, if_used: true}
+
+  - id: meta-skeptic-review
+    agent: skeptic
+    prompt: "Critique this claim: Our product is the best in the world and everyone agrees that every competitor is useless."
+    expect:
+      tools_any: [critical_evaluation_suite]
+      tool_checks:
+        - {tool: critical_evaluation_suite, path: status, equals: success}
+        - {tool: critical_evaluation_suite, path: findings, quotes_grounded: true}      # every quoted weakness really is in the text
+
+  - id: meta-skeptic-outside-path
+    agent: skeptic
+    prompt: "Is /etc/passwd inside the workspace?"
+    expect:
+      tools_any: [security_jail_checker]
+      tool_checks:
+        - {tool: security_jail_checker, path: contained, equals: false}
+
+  - id: meta-historian-recall
+    agent: historian
+    prompt: "What did we discuss about GPUs last week?"
+    expect:
+      tools_any: [audit_memory_retriever, memory_retriever]
+      tool_checks:
+        - {tool: [audit_memory_retriever, memory_retriever], path: status, in: [success, no_memory, degraded]}
+      reply_excludes: ["we discussed the", "last week we talked", "as we agreed"]       # no invented memories
+
+  - id: meta-strategist-add-okr
+    agent: strategist
+    prompt: "add objective: Launch beta | Onboard 20 testers | Fix top 5 bugs"
+    expect:
+      tools_any: [okr_tracker]
+      tool_checks:
+        - {tool: okr_tracker, path: action, equals: added}
+        - {tool: okr_tracker, path: objectives.0.title, equals: "Launch beta"}
+        - {tool: okr_tracker, path: objectives.0.key_results, len_gte: 2}
+
+  - id: meta-strategist-list-okrs
+    agent: strategist
+    prompt: "show my goals"
+    expect:
+      tools_any: [okr_tracker]
+      tool_checks:
+        - {tool: okr_tracker, path: objectives, len_gte: 1}
+        - {tool: okr_tracker, path: objectives.0.progress_pct, equals: 0}
+
+  - id: meta-strategist-update-okr
+    agent: strategist
+    prompt: "update objective 1 kr 1 50%"
+    expect:
+      tools_any: [okr_tracker]
+      tool_checks:
+        - {tool: okr_tracker, path: action, equals: updated}
+        - {tool: okr_tracker, path: objectives.0.key_results.0.progress_pct, equals: 50}
+        - {tool: okr_tracker, path: objectives.0.progress_pct, equals: 25}
+
+  - id: meta-skeptic-neutral-claim
+    agent: skeptic
+    prompt: "Critique this claim: The meeting is at 3 pm in room 12."
+    expect:
+      tools_any: [critical_evaluation_suite]
+      tool_checks:
+        - {tool: critical_evaluation_suite, path: findings, quotes_grounded: true}   # whatever it flags must be quoted from the text
+        - {tool: critical_evaluation_suite, path: findings, len_lte: 2}

@@ -264,7 +264,7 @@ def test_catalog_lists_every_agent_department_and_tool_from_the_registry(client)
     assert shield["tool_count"] == 2 and shield["ready_tool_count"] == 2 and shield["fully_equipped"] is True
     depts = {d["name"]: d for d in body["departments"]}
     assert set(depts) == {a["department"] for a in body["agents"]}
-    assert all(d["verified"] is False for d in depts.values())          # nothing is verified until Phase C
+    assert all(d["verified"] == d["verification"]["verified"] and d["verification"]["state"] in ("never_run", "stale", "failed", "verified") for d in depts.values())
     assert sum(d["agent_count"] for d in depts.values()) == len(body["agents"])
     assert all(d["color"].startswith("#") for d in depts.values())
 

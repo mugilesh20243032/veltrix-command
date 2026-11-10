@@ -29,6 +29,20 @@ _KINDS = {
 }
 
 
+async def _validated(prompt: str, system: str, validate, attempts: int = 2, **kw):
+    """Ask the model, check what came back, and if the check rejects it ask once more saying exactly why. A small model's first
+    draft is often close; the second try, told what was wrong, usually fixes it. Nothing invalid is ever saved either way."""
+    problem = ""
+    for _ in range(attempts):
+        retry = f"\n\nYour previous attempt was rejected because: {problem} Fix exactly that and answer again." if problem else ""
+        text = await ask_model(prompt + retry, system, **kw)
+        try:
+            return validate(text)
+        except ToolUnavailable as exc:
+            problem = str(exc)
+    raise ToolUnavailable(problem)
+
+
 def _strip_fence(text: str) -> str:
     m = re.match(r"^```(?:markdown|md)?\s*\n(.*?)\n```\s*$", text.strip(), re.S)
     return m.group(1).strip() if m else text.strip()
@@ -38,10 +52,14 @@ async def draft_document(agent_key: str, tool_name: str, query: str) -> Dict[str
     if len(query.split()) < 3:
         raise ToolNeedsInput("Tell me what the document should cover (a sentence or two is enough).")
     label, system = _KINDS[tool_name]
-    body = _strip_fence(await ask_model(f"Request: {query}", system, temperature=0.4, max_tokens=1400))
+    def long_enough(text: str) -> str:
+        body = _strip_fence(text)
+        if len(body.split()) < MIN_WORDS:
+            raise ToolUnavailable(f"it was only {len(body.split())} words; write a complete document of at least {MIN_WORDS} words.")
+        return body
+
+    body = await _validated(f"Request: {query}", system, long_enough, temperature=0.4, max_tokens=1400)
     words = len(body.split())
-    if words < MIN_WORDS:
-        raise ToolUnavailable(f"The model produced only {words} words; refusing to save a stub as a finished document.")
     saved = save_document(agent_key, label, "md", body)
     return {"status": "success", "tool": tool_name, "format": "markdown", "words": words,
             "preview": body[:400], **saved}
@@ -66,11 +84,13 @@ def validate_css(css: str) -> str:
 async def generate_css(agent_key: str, tool_name: str, query: str) -> Dict[str, Any]:
     if len(query.split()) < 2:
         raise ToolNeedsInput("Describe the style or component you want (e.g. 'a frosted glass card with a neon border').")
-    text = await ask_model(
+    def extract(text: str) -> str:
+        m = re.search(r"```(?:css)?\s*\n(.*?)```", text, re.S)
+        return validate_css(m.group(1) if m else text)
+
+    css = await _validated(
         f"Write CSS for: {query}\nUse CSS custom properties for colours. No @import, no external urls, no scripts. "
-        "Output only one ```css block.", "You are a front-end engineer.", temperature=0.3, max_tokens=900)
-    m = re.search(r"```(?:css)?\s*\n(.*?)```", text, re.S)
-    css = validate_css(m.group(1) if m else text)
+        "Output only one ```css block.", "You are a front-end engineer.", extract, temperature=0.3, max_tokens=900)
     saved = save_document(agent_key, "style", "css", css + "\n")
     rules = css.count("{")
     return {"status": "success", "tool": tool_name, "rules": rules, "css": css[:2000], **saved}
@@ -118,14 +138,16 @@ def sanitize_svg(svg: str) -> str:
 async def generate_svg(agent_key: str, tool_name: str, query: str) -> Dict[str, Any]:
     if len(query.split()) < 2:
         raise ToolNeedsInput("Describe the image you want (subject, style, colours).")
-    text = await ask_model(
-        f"Draw: {query}\nReturn ONE self-contained SVG (viewBox 0 0 400 400) using only basic shapes, paths, gradients "
-        "and text. No scripts, no images, no external references. Output only the <svg> element.",
-        "You are an illustrator who writes clean SVG.", temperature=0.5, max_tokens=1500)
-    m = re.search(r"<svg\b.*?</svg>", text, re.S | re.I)
-    if not m:
-        raise ToolUnavailable("The model did not return an SVG.")
-    svg = sanitize_svg(m.group(0))
+    def extract(text: str) -> str:
+        m = re.search(r"<svg\b.*?</svg>", text, re.S | re.I)
+        if not m:
+            raise ToolUnavailable("the answer contained no <svg>...</svg> element.")
+        return sanitize_svg(m.group(0))
+
+    svg = await _validated(
+        f"Draw: {query}\nReturn ONE self-contained SVG (viewBox 0 0 400 400) using only basic shapes (rect, circle, ellipse, polygon, path), "
+        "gradients and text. At least three shapes. No scripts, no images, no external references. Output only the <svg> element.",
+        "You are an illustrator who writes clean SVG.", extract, temperature=0.5, max_tokens=1500)
     saved = save_document(agent_key, "illustration", "svg", svg, subdir="images")
     return {"status": "success", "tool": tool_name, "format": "svg", "bytes": len(svg.encode("utf-8")),
             "note": "Vector illustration drawn by the language model, not a photographic or diffusion image.", **saved}

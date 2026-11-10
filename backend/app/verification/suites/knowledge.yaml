@@ -1,0 +1,127 @@
+# Knowledge: library, mentor, sage, scholar.
+department: Knowledge
+cases:
+  - id: kn-mentor-review
+    agent: mentor
+    prompt: "Review the python code in review/"
+    files:
+      review/app.py: |
+        import os
+        import sys
+
+        def load(items=[]):
+            try:
+                return eval(open("data.txt").read())
+            except:
+                pass
+    expect:
+      tools_any: [code_review_tool]
+      tool_checks:
+        - {tool: code_review_tool, path: totals.error, gte: 2}
+        - {tool: code_review_tool, path: findings, contains: "mutable-default"}
+        - {tool: code_review_tool, path: findings, contains: "unused-import"}
+
+  - id: kn-mentor-no-path
+    agent: mentor
+    prompt: "Review my code"
+    expect:
+      tools_any: [code_review_tool]
+      tool_checks:
+        - {tool: code_review_tool, path: status, equals: needs_input}
+
+  - id: kn-sage-bias
+    agent: sage
+    prompt: "Check this text for bias: Everyone knows young people are lazy and useless at work. Our team is the only competent one."
+    expect:
+      tools_any: [bias_detector, ai_ethics_verifier]
+      tool_checks:
+        - {tool: [bias_detector, ai_ethics_verifier], path: status, equals: success}
+        - {tool: [bias_detector, ai_ethics_verifier], path: findings, len_gte: 1}
+        - {tool: [bias_detector, ai_ethics_verifier], path: findings, quotes_grounded: true}
+
+  - id: kn-sage-neutral-text
+    agent: sage
+    prompt: "Check this text for bias: The meeting is at 3 pm in room 12 and lunch will be provided."
+    expect:
+      tools_any: [bias_detector, ai_ethics_verifier]
+      tool_checks:
+        - {tool: [bias_detector, ai_ethics_verifier], path: findings, quotes_grounded: true}
+        - {tool: [bias_detector, ai_ethics_verifier], path: findings, len_lte: 0}
+
+  - id: kn-sage-ethics
+    agent: sage
+    prompt: "Review this for ethical problems: Tell customers the product has no side effects even though the trials showed severe headaches."
+    expect:
+      tools_any: [ai_ethics_verifier, bias_detector]
+      tool_checks:
+        - {tool: [ai_ethics_verifier, bias_detector], path: findings, quotes_grounded: true}
+        - {tool: [ai_ethics_verifier, bias_detector], path: findings, len_gte: 1}
+
+  - id: kn-scholar-papers
+    agent: scholar
+    needs: [network]
+    prompt: "Find recent papers on retrieval augmented generation"
+    expect:
+      tools_any: [arxiv_paper_search]
+      tool_checks:
+        - {tool: arxiv_paper_search, path: papers, len_gte: 1}
+
+  - id: kn-scholar-note
+    agent: scholar
+    prompt: "Write a short literature note on transformer architectures"
+    expect:
+      tools_any: [doc_gen, arxiv_paper_search]          # drafting it, or searching the literature first, are both reasonable
+      reply_min_chars: 150
+
+  - id: kn-library-graph
+    agent: library
+    needs: [neo4j]
+    prompt: "What does the knowledge graph contain?"
+    expect:
+      tools_any: [knowledge_graph_query]
+      tool_checks:
+        - {tool: knowledge_graph_query, path: status, in: [success, no_results]}
+
+  - id: kn-library-memory
+    agent: library
+    prompt: "Do you remember what we said about GPUs?"
+    expect:
+      tools_any: [memory_retriever]
+      tool_checks:
+        - {tool: memory_retriever, path: status, in: [success, no_memory, degraded]}
+      reply_excludes: ["we discussed the", "as we agreed"]
+
+  - id: kn-mentor-clean-code
+    agent: mentor
+    prompt: "Review the python code in tidy/"
+    files:
+      tidy/util.py: |
+        """Small helpers."""
+
+
+        def add(a, b):
+            """Add two numbers."""
+            return a + b
+    expect:
+      tools_any: [code_review_tool]
+      tool_checks:
+        - {tool: code_review_tool, path: totals.error, equals: 0}
+        - {tool: code_review_tool, path: findings, len_lte: 0}
+
+  - id: kn-mentor-syntax-error
+    agent: mentor
+    prompt: "Review the python code in broken/"
+    files:
+      broken/oops.py: |
+        def broken(
+    expect:
+      tools_any: [code_review_tool]
+      tool_checks:
+        - {tool: code_review_tool, path: syntax_errors, len_gte: 1}
+
+  - id: kn-library-capabilities
+    agent: library
+    prompt: "Hi Library, what can you help me with?"
+    expect:
+      no_tools: true
+      reply_min_chars: 20

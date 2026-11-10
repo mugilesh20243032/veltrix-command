@@ -1,7 +1,16 @@
 import React from 'react';
 import { useCatalog } from '../../context/CatalogContext';
 
-export function AgentFilters({ 
+/** Tooltip for a department pill: what was actually verified, or honestly why not. */
+export function verificationTitle(dept, v) {
+  if (dept === 'ALL' || !v) return undefined;
+  if (v.verified) return `Verified: ${v.passed} of ${v.passed + v.failed} tasks passed (${Math.round(v.success_rate * 100)}%) with ${v.model}`;
+  if (v.state === 'stale') return 'Not verified: agents, tools or the model changed since the last check';
+  if (v.state === 'failed') return `Not verified: ${v.detail}`;
+  return 'Not verified yet';
+}
+
+export function AgentFilters({
   selectedDept = 'ALL', 
   onSelectDept,
   agents = [] 
@@ -19,14 +28,18 @@ export function AgentFilters({
       {['ALL', ...names].map(dept => {
         const count = getCount(dept);
         const label = dept === 'ALL' ? 'All' : dept;
+        const verification = departments.find((d) => d.name === dept)?.verification;
+        const verified = Boolean(verification?.verified);
 
         return (
           <button
             key={dept}
             className={`dept-pill ${selectedDept === dept ? 'active' : ''}`}
             onClick={() => onSelectDept(dept)}
+            title={verificationTitle(dept, verification)}
           >
             <span>{label}</span>
+            {verified && <span className="dept-verified" aria-label="verified" data-testid={`verified-${dept}`}>✓</span>}
             <span className="dept-count-badge">{count}</span>
           </button>
         );

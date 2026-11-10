@@ -1,12 +1,19 @@
+import os
 import urllib.request
 import urllib.parse
 import json
 import re
+import time
+import xml.etree.ElementTree as ET     # was used by the Google News RSS fallback but never imported, so that path always failed silently
 import logging
 from typing import Dict, Any, List, Optional
 from backend.app.config import settings
 
 logger = logging.getLogger(__name__)
+
+CACHE_TTL_SECONDS = 600.0
+VARIANT_GAP_SECONDS = 0.6
+
 
 class SearchService:
     """
@@ -27,6 +34,8 @@ class SearchService:
     """
     def __init__(self, searxng_url: Optional[str] = None):
         self.searxng_url = (searxng_url or settings.SEARXNG_URL).rstrip("/")
+        # Free search engines throttle or CAPTCHA a client that repeats itself, so identical searches are answered from here.
+        self._cache: Dict[tuple, tuple] = {}
 
     def search(
         self,
@@ -39,12 +48,22 @@ class SearchService:
         Executes search across SearXNG categories ('general', 'news', 'science', 'images', 'videos').
         Falls back seamlessly to DuckDuckGo if SearXNG is unreachable.
         """
-        results = self._search_searxng(query, category=category, max_results=max_results, time_range=time_range)
-        if results:
-            return results
+        key = (category, " ".join(query.lower().split()), max_results, time_range)
+        cached = self._cache.get(key)
+        if cached and time.monotonic() - cached[0] < CACHE_TTL_SECONDS:
+            return [dict(r) for r in cached[1]]
 
-        logger.info("[SEARCH GATEWAY] SearXNG unavailable; utilizing DuckDuckGo open-source fallback.")
-        return self._search_duckduckgo_fallback(query, max_results=max_results)
+        results = self._search_api(query, max_results)       # a keyed provider, when you have set one up, is the reliable path
+        if not results:
+            results = self._search_searxng(query, category=category, max_results=max_results, time_range=time_range)
+        if not results:
+            logger.info("[SEARCH GATEWAY] SearXNG returned nothing; utilizing the news/Wikipedia fallback.")
+            results = self._search_duckduckgo_fallback(query, max_results=max_results)
+        if results:                                   # only real results are remembered; an empty answer is retried next time
+            self._cache[key] = (time.monotonic(), [dict(r) for r in results])
+            if len(self._cache) > 200:
+                self._cache.pop(next(iter(self._cache)))
+        return results
 
     async def multi_query_search(
         self,
@@ -70,29 +89,58 @@ class SearchService:
 
         logger.info(f"[SEARCH GATEWAY] Executing 3 parallel paraphrased web searches: {variations}")
 
-        loop = asyncio.get_running_loop()
-        tasks = [
-            loop.run_in_executor(None, self.search, v, category, max_results_per_query, None)
-            for v in variations
-        ]
-
-        raw_results_list = await asyncio.gather(*tasks, return_exceptions=True)
-
-        combined = []
+        # One variant at a time with a short gap, stopping as soon as there is enough. Firing all three at once is what
+        # gets a home IP rate-limited by the free engines.
+        combined: List[Dict[str, Any]] = []
         seen_urls = set()
         seen_titles = set()
-
-        for res in raw_results_list:
-            if isinstance(res, list):
-                for item in res:
-                    url = item.get("url", "").strip().lower()
-                    title = item.get("title", "").strip().lower()
-                    if url and url not in seen_urls and title not in seen_titles:
-                        seen_urls.add(url)
-                        seen_titles.add(title)
-                        combined.append(item)
+        loop = asyncio.get_running_loop()
+        for n, variant in enumerate(variations):
+            if n:
+                await asyncio.sleep(VARIANT_GAP_SECONDS)
+            try:
+                found = await loop.run_in_executor(None, self.search, variant, category, max_results_per_query, None)
+            except Exception as exc:  # noqa: BLE001
+                logger.debug(f"[SEARCH GATEWAY] variant failed: {exc}")
+                continue
+            for item in found:
+                url = item.get("url", "").strip().lower()
+                title = item.get("title", "").strip().lower()
+                if url and url not in seen_urls and title not in seen_titles:
+                    seen_urls.add(url)
+                    seen_titles.add(title)
+                    combined.append(item)
+            if len(combined) >= 2 * max_results_per_query:
+                break
 
         return combined[:10]
+
+    def _search_api(self, query: str, max_results: int) -> List[Dict[str, Any]]:
+        """Optional keyed providers, tried in this order when their key is set in the environment (BRAVE_API_KEY,
+        TAVILY_API_KEY). Free scraped engines throttle a single connection quickly; an API key does not have that problem.
+        Any failure returns [] so the free engines are still tried. The key is only ever sent in a header, never logged."""
+        brave, tavily = os.environ.get("BRAVE_API_KEY", "").strip(), os.environ.get("TAVILY_API_KEY", "").strip()
+        try:
+            if brave:
+                url = "https://api.search.brave.com/res/v1/web/search?" + urllib.parse.urlencode({"q": query, "count": max(1, min(max_results, 20))})
+                req = urllib.request.Request(url, headers={"Accept": "application/json", "X-Subscription-Token": brave, "User-Agent": "VELTRIX/1.0"})
+                with urllib.request.urlopen(req, timeout=8) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                found = [{"title": r.get("title", ""), "url": r.get("url", ""), "snippet": re.sub(r"<[^>]+>", "", r.get("description", "")),
+                          "source": "Brave Search API", "published_date": r.get("age"), "score": round(1.0 - i * 0.05, 2)}
+                         for i, r in enumerate((data.get("web") or {}).get("results", [])[:max_results])]
+                if found:
+                    return found
+            if tavily:
+                req = urllib.request.Request("https://api.tavily.com/search", data=json.dumps({"query": query, "max_results": max_results}).encode("utf-8"),
+                                             headers={"Content-Type": "application/json", "Authorization": f"Bearer {tavily}", "User-Agent": "VELTRIX/1.0"})
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                return [{"title": r.get("title", ""), "url": r.get("url", ""), "snippet": (r.get("content") or "")[:400], "source": "Tavily",
+                         "published_date": r.get("published_date"), "score": r.get("score", 0.5)} for r in data.get("results", [])[:max_results]]
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("[SEARCH GATEWAY] keyed search provider failed (%s); using the free engines.", type(exc).__name__)
+        return []
 
     def _search_searxng(
         self,

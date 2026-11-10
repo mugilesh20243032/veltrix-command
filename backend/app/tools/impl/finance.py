@@ -82,8 +82,9 @@ async def stock_market_lookup(agent_key: str, tool_name: str, query: str) -> Dic
                     "note": "Latest quote from Finnhub (free tier; may be delayed). Not financial advice."}
     from modules.search_module import SearchModule
     snippets = await asyncio.to_thread(SearchModule().search, f"{query} stock price market cap financial metrics")
-    return {"status": "success" if snippets else "degraded", "tool": tool_name, "quotes": [],
-            "note": "No ticker symbol in capitals was found (e.g. AAPL), so this is a web search instead of a quote.",
+    return {"status": "success" if snippets else "degraded", "tool": tool_name, "quotes": [], "unknown_symbols": tickers,
+            "note": ("No price was found for " + ", ".join(tickers) + ", so this is a web search instead of a quote." if tickers
+                     else "No ticker symbol in capitals was found (e.g. AAPL), so this is a web search instead of a quote."),
             "web_results": snippets[:500]}
 
 
@@ -138,6 +139,9 @@ async def wealth_budget_calculator(agent_key: str, tool_name: str, query: str) -
     if income <= 0:
         raise ToolNeedsInput("Income must be more than zero.")
     rest = query[:income_m.start()] + " " + query[income_m.end():]
+    # Expenses are what the user LISTS. Questions ("How does that compare to a 50/30/20 budget?") and ratios like 50/30/20 are not.
+    rest = re.sub(r"\b\d{1,3}\s*/\s*\d{1,3}(?:\s*/\s*\d{1,3})?\b", " ", rest)
+    rest = " ".join(part for part in re.split(r"(?<=[.?!])\s+", rest) if not part.rstrip().endswith("?"))
     items: List[Dict[str, Any]] = []
     for m in re.finditer(rf"([A-Za-z][A-Za-z &/-]{{1,28}}?)\s*[:=]?\s*[$₹€£]?\s*{_NUM}(?!\s*%)", rest):
         label = m.group(1).strip(" -&/").lower()

@@ -41,11 +41,15 @@ def get_llm():
     return global_llm_provider
 
 
-async def ask_model(prompt: str, system: str = "", temperature: float = 0.2, max_tokens: int = 1100) -> str:
+TOOL_MODEL_TIMEOUT = 60.0     # seconds. A tool drafting a document or weighing evidence needs longer than a chat reply's 15 s.
+
+
+async def ask_model(prompt: str, system: str = "", temperature: float = 0.2, max_tokens: int = 1100,
+                    timeout: float = TOOL_MODEL_TIMEOUT) -> str:
     """One model call. If the provider served its canned fallback (model down), that is NOT an answer: raise."""
     llm = get_llm()
     before = getattr(llm, "fallback_count", 0)
-    text = await llm.generate(prompt, system, temperature, max_tokens)
+    text = await llm.generate(prompt, system, temperature, max_tokens, timeout=timeout)
     if getattr(llm, "fallback_count", 0) != before:
         raise ToolUnavailable("The language model is not responding, so this analysis cannot be produced right now.")
     text = (text or "").strip()
@@ -136,6 +140,34 @@ def resolve_in_workspace(path: str = "") -> str:
 
 
 _PATH_TOKEN = re.compile(r"""(?<![\w/.-])((?:\.{0,2}/)?[\w.\-]+(?:/[\w.\-]+)*(?:\.\w{1,6}|/))(?![\w/-])""")
+
+
+_FENCE = re.compile(r"```[ \t]*(?:python|py)?[ \t]*\r?\n?(.*?)```", re.S | re.I)
+
+
+def extract_python(message: str) -> str:
+    """The Python code a message asks to run: the ``` block if there is one, else the whole message if it already is valid
+    Python. A sentence about code ('Execute this Python code in the sandbox') is never run as code."""
+    import ast
+    block = _FENCE.search(message or "")
+    code = block.group(1).strip() if block else (message or "").strip()
+    if not code:
+        raise ToolNeedsInput("Put the Python code in a ``` block and I will run it in the sandbox.")
+    try:
+        ast.parse(code)
+    except SyntaxError as exc:
+        raise ToolNeedsInput("I could not find runnable Python code. Put the code in a ``` block and I will run it in the sandbox.") from exc
+    return code
+
+
+_PATHISH = re.compile(r"""[A-Za-z]:\\[^\s'"?,;]+|(?:\.{1,2}/|~/|/)[^\s'"?,;]*|[\w.\-]+(?:/[\w.\-]+)+/?|[\w\-]+\.\w{1,6}\b""")
+
+
+def extract_path_candidate(query: str) -> Optional[str]:
+    """The path a sentence is talking about ('Is ../../etc/passwd inside the workspace?' -> '../../etc/passwd'),
+    whether or not it exists. None when the sentence names no path."""
+    match = _PATHISH.search(query or "")
+    return match.group(0).rstrip(".,;:?!)") if match else None
 
 
 def find_path_token(query: str, must_exist: bool = True) -> Optional[str]:

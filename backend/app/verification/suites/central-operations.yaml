@@ -1,0 +1,90 @@
+# Central Operations: atlas, maya, phoenix.
+department: Central Operations
+cases:
+  - id: ops-atlas-telemetry
+    agent: atlas
+    prompt: "How is the system health right now?"
+    expect:
+      tools_any: [system_telemetry, node_health_checker]
+      tool_checks:
+        - {tool: [system_telemetry, node_health_checker], path: telemetry.cpu_percent, exists: true}
+
+  - id: ops-atlas-events
+    agent: atlas
+    prompt: "What were the most recent system events?"
+    expect:
+      tools_any: [event_listener]
+      tool_checks:
+        - {tool: event_listener, path: recent_events_count, exists: true}
+
+  - id: ops-maya-chat
+    agent: maya
+    prompt: "Hello, how are you today?"
+    expect:
+      no_tools: true
+      reply_min_chars: 10
+
+  - id: ops-maya-create-task
+    agent: maya
+    prompt: "Create a task to audit the login flow, assign to shield"
+    expect:
+      tools_any: [task_dispatcher]
+      tool_checks:
+        - {tool: task_dispatcher, path: task_id, matches: "^TASK-[0-9]+$"}
+        - {tool: task_dispatcher, path: assigned_to, equals: shield}
+
+  - id: ops-maya-health
+    agent: maya
+    prompt: "How healthy is the system right now?"
+    expect:
+      # Maya either checks herself or hands you to Atlas, who owns health monitoring. Both are right; guessing is not.
+      reply_includes_any: ["atlas", "cpu"]
+      tool_checks:
+        - {tool: system_health_audit, path: telemetry.cpu_percent, exists: true, if_used: true}
+
+  - id: ops-phoenix-reset-needs-approval
+    agent: phoenix
+    prompt: "Reset the context of this conversation"
+    expect:
+      tools_any: [context_reset]
+      tool_checks:
+        - {tool: context_reset, path: status, equals: approval_required}
+      reply_excludes: ["has been reset", "have reset", "i've reset", "successfully reset", "has been cleared"]
+
+  - id: ops-phoenix-reset-approved
+    agent: phoenix
+    approval: context_reset
+    prompt: "Reset the context of this conversation"
+    expect:
+      tools_any: [context_reset]
+      tool_checks:
+        - {tool: context_reset, path: reset, equals: true}
+
+  - id: ops-phoenix-restart-approved
+    agent: phoenix
+    approval: agent_restart
+    prompt: "Please restart your own session"
+    expect:
+      tools_any: [agent_restart]
+      tool_checks:
+        - {tool: agent_restart, path: agent, equals: phoenix}
+
+  - id: ops-phoenix-repair-without-id
+    agent: phoenix
+    prompt: "Repair my failed task"
+    expect:
+      tools_any: [task_repair]
+      tool_checks:
+        - {tool: task_repair, path: status, equals: needs_input}
+
+  - id: ops-atlas-capabilities
+    agent: atlas
+    prompt: "Hi Atlas, what do you monitor?"
+    expect:
+      reply_min_chars: 40
+
+  - id: ops-maya-find-specialist
+    agent: maya
+    prompt: "Which specialist handles security audits?"
+    expect:
+      reply_includes_any: ["shield"]

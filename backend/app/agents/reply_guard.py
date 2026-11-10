@@ -45,7 +45,15 @@ _FALSE_APPROVAL = re.compile(r"\b(?:has|have|had|been|was|were|is|are|got|alread
 # First-person claims of an action having been performed.
 _ACTION_CLAIM = re.compile(
     r"\b(?:i(?:'ve| have| just| already)|i(?:'ll| will) now|has been|have been|is now|are now)\s+"
-    r"(?:reset|cleared|restarted|deleted|removed|run|executed|scanned|saved|sent|installed|dispatched|queued)\b", re.I)   # not "written/created": prose is not a tool action
+    r"(?:reset|cleared|restarted|deleted|removed|run|executed|scanned|saved|sent|installed|dispatched|queued)\b"
+    # creating a record in the system is a tool action too, unlike "I've written a summary" which is just prose
+    r"|\b(?:i(?:'ve| have| just| already)|has been|have been)\s+(?:created|added|scheduled|assigned|logged|filed|opened)\s+(?:a\s+|an\s+|the\s+|your\s+|that\s+|this\s+)?(?:new\s+)?(?:task|to-?do|ticket|reminder|objective|goal)\b", re.I)
+
+# Memory tools that found nothing, and a reply that recounts a past conversation anyway.
+_MEMORY_TOOLS = ("memory_retriever", "audit_memory_retriever")
+_CLAIMS_RECALL = re.compile(
+    r"\b(?:we|you and i)\s+(?:discussed|talked|spoke|covered|agreed|decided|went over|looked at)\b|\bas we (?:discussed|agreed|said)\b|"
+    r"\blast (?:week|time|session|month|night)\b[^.?!]{0,60}\b(?:we|you)\b|\byou (?:told|mentioned|said|asked)\b[^.?!]{0,30}\b(?:earlier|before|last)\b", re.I)
 
 _NEGATED_BALANCE = re.compile(r"\b(?:unbalanced|not\s+balanced|out\s+of\s+balance|doesn'?t\s+balance|does\s+not\s+balance|missing|discrepanc\w+|mismatch\w*)\b", re.I)
 _CLAIMS_BALANCED = re.compile(r"(?<!un)(?<!not )\b(?:is|are|looks?|appears?|seems?)\s+(?:to be\s+)?balanced\b|\bdebits (?:and|equal|match)", re.I)
@@ -148,6 +156,12 @@ def contradiction_findings(reply: str, outputs: Dict[str, Any]) -> List[Finding]
         if (code or deps) and _CLAIMS_CLEAN.search(text):
             out.append((CORRECTION, _sentence(f"The scan reported {code} code finding(s) and {deps} vulnerable package(s), so the project is not clean")))
 
+    for name in _MEMORY_TOOLS:
+        r = outputs.get(name)
+        if isinstance(r, dict) and not r.get("memories") and r.get("status") in ("no_memory", "degraded", "success") and _CLAIMS_RECALL.search(text):
+            out.append((CORRECTION, "I have no saved memory of that conversation, so I can't recall what was discussed."))
+            break
+
     r = outputs.get("fact_checker")
     if isinstance(r, dict) and r.get("verdict") in ("insufficient_evidence", "insufficient", "contradicted", "mixed") and _CLAIMS_TRUE.search(text):
         verdict = str(r["verdict"]).replace("_", " ")
@@ -155,9 +169,24 @@ def contradiction_findings(reply: str, outputs: Dict[str, Any]) -> List[Finding]
     return out
 
 
+_ACKNOWLEDGES_NO_RESULTS = ("no results", "no sources", "couldn't find", "could not find", "unable to find", "didn't find", "did not find",
+                            "found nothing", "nothing came up", "no information", "not find any", "no recent", "no current")
+
+SEARCH_TOOLS = ("web_search", "live_news_aggregator", "social_trend_analyzer", "osint_recon_tool", "emerging_tech_scanner", "deep_search")
+
+
+def empty_search_findings(reply: str, outputs: Dict[str, Any]) -> List[Finding]:
+    """A search that ran and found nothing: an answer that does not say so is unsourced, whatever it sounds like."""
+    low = (reply or "").lower()
+    empty = [n for n, r in outputs.items() if isinstance(r, dict) and r.get("status") == "no_results" and n in SEARCH_TOOLS]
+    if empty and not any(m in low for m in _ACKNOWLEDGES_NO_RESULTS) and len(low) > 40:
+        return [(NOTE, f"{_label(empty[0])} found no results, so the answer above is not based on any source and may be out of date.")]
+    return []
+
+
 def honesty_findings(reply: str, tool_outputs: Optional[Dict[str, Any]], agent_has_tools: bool = False) -> List[Finding]:
     outputs = tool_outputs if isinstance(tool_outputs, dict) else {}
-    findings = not_run_findings(reply, outputs) + contradiction_findings(reply, outputs)
+    findings = not_run_findings(reply, outputs) + contradiction_findings(reply, outputs) + empty_search_findings(reply, outputs)
     # The agent has tools but none was chosen, and the reply still says an action was performed.
     if agent_has_tools and not outputs and _ACTION_CLAIM.search(reply or ""):
         findings.append((CORRECTION, "No tool was run for this request, so nothing was actually done."))

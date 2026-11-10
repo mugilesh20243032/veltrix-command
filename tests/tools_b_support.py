@@ -12,16 +12,16 @@ class FakeLLM:
         self.fallback_count = 0
         self.calls = []
 
-    async def generate(self, prompt, system="", temperature=0.3, max_tokens=1024):
-        self.calls.append({"prompt": prompt, "system": system})
+    async def generate(self, prompt, system="", temperature=0.3, max_tokens=1024, timeout=None):
+        self.calls.append({"prompt": prompt, "system": system, "timeout": timeout})
         return self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
 
 
 class DownLLM(FakeLLM):
     """A model that is offline: the real provider serves canned text and counts a fallback."""
 
-    async def generate(self, prompt, system="", temperature=0.3, max_tokens=1024):
-        self.calls.append({"prompt": prompt, "system": system})
+    async def generate(self, prompt, system="", temperature=0.3, max_tokens=1024, timeout=None):
+        self.calls.append({"prompt": prompt, "system": system, "timeout": timeout})
         self.fallback_count += 1
         return "Hello! I am your assistant. How can I help?"
 

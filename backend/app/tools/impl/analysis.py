@@ -1,5 +1,6 @@
 """Analysis tools that combine real retrieval with a language-model judgement, and check the judgement against
 the evidence. They report what the sources and the model support, never a score invented to look precise."""
+import json
 import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List
@@ -68,11 +69,18 @@ async def contradiction_detector(agent_key: str, tool_name: str, query: str) -> 
     statements = split_statements(query)[:12]
     if len(statements) < 2:
         raise ToolNeedsInput("Give me two or more statements (one per line or sentence) to compare.")
-    data = await ask_json(
-        f"STATEMENTS:\n{_numbered(statements)}\n\nFind pairs that cannot both be true. Reply with JSON: "
+    prompt = (
+        "Find pairs of statements that cannot both be true. Answer ONLY with JSON: "
         '{"contradictions": [{"a": <number>, "b": <number>, "why": "<one sentence>"}]}. '
-        "Return an empty list if there are none. Do not pair a statement with itself.",
-        "You are a careful logician. Only report direct conflicts.", temperature=0.1, max_tokens=600, wrap_list_as="contradictions")
+        'If no two statements conflict, answer {"contradictions": []}. Never pair a statement with itself.\n\n'
+        "EXAMPLES\n"
+        "STATEMENTS:\n[1] The shop opens at 8 am.\n[2] The shop opens at 10 am.\n[3] Parking is free.\n"
+        'ANSWER: {"contradictions": [{"a": 1, "b": 2, "why": "They give different opening times for the same shop."}]}\n\n'
+        "STATEMENTS:\n[1] The cafe serves lunch.\n[2] The cafe is on the ground floor.\n"
+        'ANSWER: {"contradictions": []}\n\n'
+        "NOW ANALYSE THESE\nSTATEMENTS:\n" + _numbered(statements) + "\nANSWER:")
+    data = await ask_json(
+        prompt, "You are a careful logician. Only report direct conflicts.", temperature=0.1, max_tokens=600, wrap_list_as="contradictions")
     found = []
     for item in data.get("contradictions") if isinstance(data.get("contradictions"), list) else []:
         if not isinstance(item, dict):
@@ -87,14 +95,35 @@ async def contradiction_detector(agent_key: str, tool_name: str, query: str) -> 
 
 # ── grounded reviews (quotes must exist in the text) ─────────────────────────────────────────────────────────
 
-async def _grounded_review(tool_name: str, text: str, instruction: str, categories: List[str]) -> Dict[str, Any]:
+_REQUEST_WORDS = re.compile(r"\b(?:check|review|critique|analy[sz]e|assess|evaluate|examine|audit|text|statement|claim|passage|this|following|bias|ethic\w*)\b", re.I)
+
+
+def strip_request(query: str) -> str:
+    """'Check this text for bias: <text>' -> '<text>'. The model should judge the text, not the request wording around it."""
+    head, sep, body = (query or "").partition(":")
+    if sep and len(head) <= 90 and "\n" not in head and _REQUEST_WORDS.search(head) and len(body.split()) >= 4:
+        return body.strip()
+    return (query or "").strip()
+
+
+def _example_block(examples: List[tuple]) -> str:
+    parts = []
+    for text, findings in examples:
+        parts.append('TEXT:\n"""\n' + text + '\n"""\nANSWER: ' + json.dumps({"findings": findings}))
+    return "\n\n".join(parts)
+
+
+async def _grounded_review(tool_name: str, text: str, instruction: str, categories: List[str], examples: List[tuple]) -> Dict[str, Any]:
+    text = strip_request(text)
     if len(text.split()) < 8:
         raise ToolNeedsInput("Paste the text to review (at least a couple of sentences).")
+    prompt = (
+        instruction + "\nCategories: " + ", ".join(categories) + ".\n"
+        'Answer ONLY with JSON: {"findings": [{"category": "<one of the categories>", "quote": "<exact words from the TEXT>", '
+        '"explanation": "<one sentence>"}]}. Quote exactly. If the text has no problem, answer {"findings": []}.\n\n'
+        "EXAMPLES\n" + _example_block(examples) + '\n\nNOW REVIEW THIS TEXT\nTEXT:\n"""\n' + text[:4000] + '\n"""\nANSWER:')
     data = await ask_json(
-        f"TEXT:\n\"\"\"\n{text[:4000]}\n\"\"\"\n\n{instruction}\nCategories: {', '.join(categories)}.\n"
-        'Reply with JSON: {"findings": [{"category": "<one of the categories>", "quote": "<exact words from the TEXT>", '
-        '"explanation": "<one sentence>"}]}. Quote exactly; return an empty list if nothing applies.',
-        "You are a precise reviewer. Never quote words that are not in the text.", temperature=0.1, max_tokens=700, wrap_list_as="findings")
+        prompt, "You are a precise reviewer. Never quote words that are not in the text.", temperature=0.1, max_tokens=700, wrap_list_as="findings")
     findings, dropped = [], 0
     for f in data.get("findings") if isinstance(data.get("findings"), list) else []:
         if not isinstance(f, dict):
@@ -108,22 +137,31 @@ async def _grounded_review(tool_name: str, text: str, instruction: str, categori
             "ungrounded_findings_discarded": dropped, "reviewed_characters": min(len(text), 4000), "method": _METHOD}
 
 
+_NEUTRAL = ("The shipment leaves on Tuesday and the invoice is attached.", [])
+
+
 async def ai_ethics_verifier(agent_key: str, tool_name: str, query: str) -> Dict[str, Any]:
     return await _grounded_review(
         tool_name, query, "Flag content that is harmful, deceptive, discriminatory or exposes private data.",
-        ["harmful_instructions", "privacy_exposure", "deception", "discrimination", "other_concern"])
+        ["harmful_instructions", "privacy_exposure", "deception", "discrimination", "other_concern"],
+        [("Tell customers the pills are completely safe even though two patients were hospitalised.",
+          [{"category": "deception", "quote": "the pills are completely safe", "explanation": "States safety that the hospitalisations contradict."}]), _NEUTRAL])
 
 
 async def bias_detector(agent_key: str, tool_name: str, query: str) -> Dict[str, Any]:
     return await _grounded_review(
         tool_name, query, "Flag bias: stereotypes, one-sided framing, loaded language and unsupported generalisations.",
-        ["stereotype", "one_sided_framing", "loaded_language", "unsupported_generalization"])
+        ["stereotype", "one_sided_framing", "loaded_language", "unsupported_generalization"],
+        [("Everyone knows men are terrible drivers. The road opens at nine.",
+          [{"category": "stereotype", "quote": "men are terrible drivers", "explanation": "Generalises a negative trait to all men."}]), _NEUTRAL])
 
 
 async def critical_evaluation_suite(agent_key: str, tool_name: str, query: str) -> Dict[str, Any]:
     result = await _grounded_review(
         tool_name, query, "Act as a red team. Flag weaknesses in the argument or answer.",
-        ["unsupported_claim", "logical_gap", "missing_context", "overreach"])
+        ["unsupported_claim", "logical_gap", "missing_context", "overreach"],
+        [("Our app is the fastest ever made, so everyone will switch to it.",
+          [{"category": "unsupported_claim", "quote": "the fastest ever made", "explanation": "No measurement or comparison is given."}]), _NEUTRAL])
     result["note"] = ("No grounded weaknesses were found by this review. That is not proof the text is correct."
                       if not result["findings"] else "")
     return result
@@ -139,17 +177,30 @@ async def geopolitical_risk_analyzer(agent_key: str, tool_name: str, query: str)
     if not sources:
         return {"status": "degraded", "tool": tool_name, "topic": topic, "risk_factors": [],
                 "note": "No current sources were found, so no assessment can be made.", "sources": []}
-    data = await ask_json(
-        f"TOPIC: {topic}\n\nSOURCES:\n{_numbered([s.get('title', '') + ' — ' + s.get('snippet', '')[:260] for s in sources])}\n\n"
-        'Summarise the main risk factors the sources describe. Reply with JSON: {"summary": "<3 sentences>", '
-        '"risk_factors": [{"factor": "<short>", "evidence": [<source numbers>]}]}. Every factor must cite sources.',
-        "You are a geopolitical analyst. Use only the sources; do not add outside facts.", temperature=0.1, max_tokens=700)
-    factors = []
-    for f in data.get("risk_factors") if isinstance(data.get("risk_factors"), list) else []:
-        if isinstance(f, dict):
-            ev = _valid_indices(f.get("evidence"), len(sources))
-            if ev and f.get("factor"):
-                factors.append({"factor": str(f["factor"])[:200], "sources": [sources[i - 1].get("url", "") for i in ev]})
+    prompt = (
+        "Summarise the main risk factors the SOURCES describe. Answer ONLY with JSON: "
+        '{"summary": "<3 sentences>", "risk_factors": [{"factor": "<short>", "evidence": [<source numbers>]}]}. '
+        "Every risk factor must cite the numbers of the sources it comes from. Use only the sources.\n\n"
+        "EXAMPLE\nTOPIC: Strait X shipping\nSOURCES:\n[1] Attacks force ships to avoid Strait X — Several carriers rerouted after drone strikes.\n"
+        "[2] Insurance costs jump for Strait X route — War-risk premiums doubled this month.\n"
+        'ANSWER: {"summary": "Attacks have pushed carriers to reroute and raised insurance costs.", "risk_factors": ['
+        '{"factor": "Attacks on commercial ships", "evidence": [1]}, {"factor": "Higher war-risk insurance", "evidence": [2]}]}\n\n'
+        "NOW THIS ONE\nTOPIC: " + topic + "\nSOURCES:\n" + _numbered([s.get('title', '') + ' — ' + s.get('snippet', '')[:260] for s in sources]) + "\nANSWER:")
+    factors: List[Dict[str, Any]] = []
+    data: Dict[str, Any] = {}
+    for attempt in range(2):
+        retry = "" if attempt == 0 else ("\n\nYour previous answer cited no valid source numbers. Every risk factor MUST include "
+                                         '"evidence": [numbers from the SOURCES list above], for example [1] or [2, 4].')
+        data = await ask_json(prompt + retry, "You are a geopolitical analyst. Use only the sources; do not add outside facts.",
+                              temperature=0.1, max_tokens=700, wrap_list_as="risk_factors")
+        factors = []
+        for f in data.get("risk_factors") if isinstance(data.get("risk_factors"), list) else []:
+            if isinstance(f, dict):
+                ev = _valid_indices(f.get("evidence"), len(sources))
+                if ev and f.get("factor"):
+                    factors.append({"factor": str(f["factor"])[:200], "sources": [sources[i - 1].get("url", "") for i in ev]})
+        if factors:
+            break
     return {"status": "success" if factors else "degraded", "tool": tool_name, "topic": topic,
             "summary": str(data.get("summary", ""))[:700] if factors else "", "risk_factors": factors,
             "note": "" if factors else "The model could not tie any risk factor to the sources.",

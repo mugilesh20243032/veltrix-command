@@ -1,0 +1,13 @@
+# SearXNG for VELTRIX. Only the backend container talks to this instance (it is not meant to be public), so the JSON API
+# is enabled and the bot limiter (which expects a reverse proxy in front) is switched off.
+# The secret key comes from the SEARXNG_SECRET environment variable (set it in .env); it is not stored here.
+use_default_settings: true
+
+server:
+  image_proxy: true
+  limiter: false
+
+search:
+  formats:
+    - html
+    - json

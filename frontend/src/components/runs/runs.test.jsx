@@ -196,6 +196,25 @@ describe('AgentFilters', () => {
     expect(screen.getByRole('button', { name: /Central Operations\s*1/ })).toBeInTheDocument();
   });
 
+  it('marks only departments whose verification passed, and explains the others in the tooltip', () => {
+    const catalog = {
+      ...CATALOG,
+      departments: [
+        { name: 'Central Operations', color: '#ff2d95', verified: true, verification: { verified: true, state: 'verified', passed: 9, failed: 1, success_rate: 0.9, model: 'qwen2.5:3b' } },
+        { name: 'AI / Technology', color: '#fcee09', verified: false, verification: { verified: false, state: 'stale', detail: 'changed' } },
+      ],
+    };
+    render(
+      <CatalogProvider initial={catalog}>
+        <AgentFilters selectedDept="ALL" onSelectDept={() => {}} agents={[{ department: 'AI / Technology' }, { department: 'Central Operations' }]} />
+      </CatalogProvider>,
+    );
+    expect(screen.getByTestId('verified-Central Operations')).toBeInTheDocument();
+    expect(screen.queryByTestId('verified-AI / Technology')).toBeNull();
+    expect(screen.getByRole('button', { name: /Central Operations/ })).toHaveAttribute('title', 'Verified: 9 of 10 tasks passed (90%) with qwen2.5:3b');
+    expect(screen.getByRole('button', { name: /AI \/ Technology/ })).toHaveAttribute('title', 'Not verified: agents, tools or the model changed since the last check');
+  });
+
   it('falls back to the departments present in the agents list before the catalog loads', () => {
     render(<AgentFilters selectedDept="ALL" onSelectDept={() => {}} agents={[{ department: 'Creative' }]} />);
     expect(screen.getByRole('button', { name: /Creative\s*1/ })).toBeInTheDocument();

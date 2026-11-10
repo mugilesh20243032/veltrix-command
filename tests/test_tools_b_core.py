@@ -50,6 +50,55 @@ def test_the_tool_selector_describes_every_tool_from_the_registry_not_a_hand_wri
     assert "TOOL_DESCRIPTIONS" not in inspect.getsource(graph)         # the old 8-entry dict must stay gone
 
 
+@pytest.mark.parametrize("sentence,path", [
+    ("Is ../../etc/passwd inside the workspace?", "../../etc/passwd"), ("Is /etc/passwd inside the workspace?", "/etc/passwd"),
+    ("Can the agent read notes/todo.txt?", "notes/todo.txt"), (r"Check C:\Windows\System32\cmd.exe please", r"C:\Windows\System32\cmd.exe"),
+    ("Is report.pdf allowed", "report.pdf"), ("Is it safe?", None),
+])
+def test_the_path_is_found_inside_a_sentence(sentence, path):
+    assert _common.extract_path_candidate(sentence) == path
+
+
+@pytest.mark.asyncio
+async def test_jail_checker_judges_the_path_in_the_sentence_not_the_whole_sentence(ex, ws):
+    inside = await run(ex, "security_jail_checker", "Is notes/todo.txt inside the workspace?")
+    assert inside["status"] == "success" and inside["contained"] is True and inside["path"] == "notes/todo.txt"
+    for outside in ("Is ../../etc/passwd inside the workspace?", "Is /etc/passwd inside the workspace?"):
+        res = await run(ex, "security_jail_checker", outside)
+        assert res["status"] == "violation" and res["contained"] is False, outside
+    assert (await run(ex, "security_jail_checker", "Is it safe?"))["status"] == "needs_input"
+
+
+@pytest.mark.parametrize("message,code", [
+    ("Execute this Python code in the sandbox:\n```python\nprint(6 * 7)\n```", "print(6 * 7)"),
+    ("run ```py\nx = 2\nprint(x)\n``` please", "x = 2\nprint(x)"),
+    ("```\nprint('plain fence')\n```", "print('plain fence')"),
+    ("print(1 + 1)", "print(1 + 1)"),                                         # already valid Python
+])
+def test_the_code_is_taken_from_the_message_not_the_sentence_around_it(message, code):
+    assert _common.extract_python(message) == code
+
+
+@pytest.mark.parametrize("message", ["Execute this Python code in the sandbox", "please run my script", "```\n```", ""])
+def test_a_sentence_about_code_is_never_run_as_code(message):
+    with pytest.raises(_common.ToolNeedsInput):
+        _common.extract_python(message)
+
+
+@pytest.mark.asyncio
+async def test_the_sandbox_receives_only_the_code(ex, monkeypatch):
+    from backend.app.security import sandbox_manager
+    seen = {}
+
+    async def fake_execute(code, *a, **k):
+        seen["code"] = code
+        return {"stdout": "42\n"}
+    monkeypatch.setattr(sandbox_manager.global_sandbox_manager, "execute_python_code", fake_execute)
+    res = await run(ex, "ast_code_sandbox", "Execute this Python code in the sandbox:\n```python\nprint(6 * 7)\n```")
+    assert res["status"] == "success" and seen["code"] == "print(6 * 7)" and "42" in str(res["sandbox_execution"])
+    assert (await run(ex, "ast_code_sandbox", "Execute this Python code"))["status"] == "needs_input"
+
+
 def test_tools_that_execute_code_or_reset_state_need_approval():
     for name in ("test_runner", "pipeline_executor", "context_reset", "agent_restart"):
         assert TOOLS[name].needs_approval and TOOLS[name].approval_prompt, name
@@ -126,6 +175,15 @@ async def test_a_bare_list_answer_is_accepted_for_list_valued_tools(ex, monkeypa
     assert len(res["contradictions"]) == 1
 
 
+@pytest.mark.asyncio
+async def test_tool_model_calls_wait_longer_than_a_chat_reply(monkeypatch):
+    llm = use_llm(monkeypatch, FakeLLM("fine"))
+    await _common.ask_model("draft something")
+    assert llm.calls[0]["timeout"] == 60.0
+    await _common.ask_model("quick", timeout=5)
+    assert llm.calls[1]["timeout"] == 5
+
+
 def test_quote_grounding():
     text = "The  product is the BEST in the world, everyone agrees."
     assert _common.quote_is_grounded("the best in the world", text)
@@ -191,6 +249,30 @@ DIRTY_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" onlo
              '<a href="javascript:alert(1)"><circle cx="50" cy="50" r="20"/></a>'
              '<foreignObject><div>hi</div></foreignObject><image href="http://evil.example/p.png"/>'
              '<circle cx="70" cy="70" r="10" fill="url(http://evil.example/g)"/></svg>')
+
+
+@pytest.mark.asyncio
+async def test_a_rejected_first_draft_gets_one_retry_that_says_why(ex, ws, monkeypatch):
+    llm = use_llm(monkeypatch, FakeLLM("Sorry, I cannot draw.", f"<svg xmlns='http://www.w3.org/2000/svg'><rect width='10' height='10'/><circle r='5'/><circle r='2'/></svg>"))
+    res = await run(ex, "visual_asset_synth", "a red square with two dots")
+    assert res["status"] == "success" and len(llm.calls) == 2
+    assert "rejected because" in llm.calls[1]["prompt"] and "no <svg>" in llm.calls[1]["prompt"]
+
+
+@pytest.mark.asyncio
+async def test_two_rejected_drafts_still_save_nothing(ex, ws, monkeypatch):
+    llm = use_llm(monkeypatch, FakeLLM("no", "still no"))
+    for tool, query in (("visual_asset_synth", "a red square"), ("css_glassmorphic_gen", "a glass card"), ("doc_gen", "write the quarterly report for the team")):
+        assert (await run(ex, tool, query))["status"] == "unavailable", tool
+    assert len(llm.calls) == 6 and os.listdir(ws[1]) == []                      # exactly two tries each, and nothing written
+
+
+@pytest.mark.asyncio
+async def test_a_stub_document_is_retried_and_a_long_second_try_is_saved(ex, ws, monkeypatch):
+    llm = use_llm(monkeypatch, FakeLLM("Sure! Here you go.", LONG))
+    res = await run(ex, "doc_gen", "write the quarterly report for the team")
+    assert res["status"] == "success" and res["words"] >= 60 and len(llm.calls) == 2
+    assert "only 4 words" in llm.calls[1]["prompt"]
 
 
 def test_svg_is_stripped_of_scripts_events_links_and_remote_references():

@@ -23,6 +23,8 @@ services:
       - MODELS_DIR=/models
       - WORKSPACE_DIR=/workspace
       - FINNHUB_API_KEY=${FINNHUB_API_KEY:-}
+      - BRAVE_API_KEY=${BRAVE_API_KEY:-}
+      - TAVILY_API_KEY=${TAVILY_API_KEY:-}
       - HTTP_USER_AGENT=${HTTP_USER_AGENT:-}
       - DOCUMENTS_DIR=/documents
       - AUTH_MODE=${AUTH_MODE:-off}
@@ -129,8 +131,10 @@ services:
       - "8080:8080"
     environment:
       - SEARXNG_BASE_URL=http://localhost:8080/
+      - SEARXNG_SECRET=${SEARXNG_SECRET:-veltrix-local-development-only}
     volumes:
       - searxng_data:/etc/searxng
+      - ./docker/searxng/settings.yml:/etc/searxng/settings.yml:ro
 
   # 6. Ollama Local LLM & CUDA Acceleration Engine
   ollama:

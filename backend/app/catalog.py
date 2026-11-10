@@ -8,6 +8,7 @@ from typing import Any, Dict, List
 
 from backend.app.agents.registry import global_agent_registry
 from backend.app.tools.registry import READY, UNAVAILABLE, all_specs, get_spec
+from backend.app.verification import store as verification
 
 # Presentation of each department. Departments themselves come from the agent files; this only adds a colour
 # and display order, and falls back gracefully for a department that is not listed.
@@ -57,6 +58,7 @@ def build_catalog() -> Dict[str, Any]:
     departments = []
     for index, name in enumerate(names):
         members = [a for a in agents if a["department"] == name]
+        status = verification.department_status(name)
         departments.append({
             "name": name,
             "color": DEPARTMENT_META.get(name, {}).get("color") or _FALLBACK_COLORS[index % len(_FALLBACK_COLORS)],
@@ -64,8 +66,9 @@ def build_catalog() -> Dict[str, Any]:
             "agents": [a["key"] for a in members],
             "ready_tool_count": sum(a["ready_tool_count"] for a in members),
             "tool_count": sum(a["tool_count"] for a in members),
-            # Set only by a passing department verification run (Phase C); nothing is verified yet.
-            "verified": False,
+            # True only when the latest task-suite run passed AND still describes the current agents, tools and model.
+            "verified": status["verified"],
+            "verification": status,
         })
 
     return {

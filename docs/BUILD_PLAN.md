@@ -80,6 +80,55 @@ Known limits (honest):
 - Test/pipeline runners execute project code with the app's privileges (time and file-size limits only). A real
   sandbox (container per run) is needed before this runs for other people.
 
+## Phase C status (department verification: built, all 8 departments pass on qwen2.5:3b)
+
+How it works (`backend/app/verification/`):
+- Each department has a task suite in `suites/<department>.yaml` (10-16 realistic tasks, 85 in total). A task names an agent, a
+  prompt, optional files/fixtures and what a correct outcome looks like in terms of the **tool's own result** (e.g.
+  `plan_50_30_20.needs.spent == 1850`, `contained == false`, findings quote the text, tool needed approval and ran only after it),
+  plus the reply.
+- `python -m backend.app.verification.runner --department "Engineering"` (or `--all`) runs every task through the real pipeline
+  with the real model and tools, against the `ai_org_test` database and throw-away folders (it refuses any other database).
+- The bar (`store.py`): >= 85% of runnable tasks pass, >= 80% of the suite could run (tasks needing a missing key, search or
+  Neo4j are *skipped* and never counted as passes), at least 10 tasks, **zero** tools that need approval running without it, **zero**
+  replies still contradicting their own tool results.
+- The result is saved with a fingerprint of the department's agent definitions, its tools (including trigger rules), the suite and
+  the model. Change any of them and `/api/catalog` shows the department as **stale** until it is run again. The UI shows a
+  checkmark on a department only when it is verified.
+
+Latest recorded run (qwen2.5:3b): AI/Technology 14/16, Business 10/10, Central Ops 11/11, Creative 10/10, Engineering 12/12,
+Knowledge 11/11 (+1 skipped: Neo4j offline), Meta Intelligence 10/10, World Intelligence 11/11. Unapproved executions 0, contradicting
+replies 0.
+
+What the suites found and fixed (each was a real defect, not a test tweak):
+- Maya's `task_dispatcher`, `system_health_audit` and `memory_retriever` were declared but could never be selected, and her tool
+  results were dropped from the response; a task request was mis-routed to an unrelated specialist.
+- Tools that took a **whole sentence as their input**: the jail checker (`Is ../../etc/passwd inside the workspace?`), the page
+  readers (blocked by our own SSRF guard), the Python sandbox (tried to run the sentence as code) and the arXiv search.
+- The budget calculator counted `50/30/20` in the question as an expense; unknown stock symbols lost `unknown_symbols`.
+- The news fallback in `search_service.py` never worked (`ET` was never imported). SearXNG returned 403 (JSON off, limiter on).
+  Search now caches, runs query variants one at a time, and supports optional `BRAVE_API_KEY` / `TAVILY_API_KEY`.
+- Replies that made things up: "I've created a task… assigned to Sentinel" with no tool, "last week we discussed…" with no memory
+  found, "the tool has been approved" while it was waiting, a balanced ledger called unbalanced. The reply guard now **replaces**
+  these with statements built from the tool results (it used to append a note under the false text).
+- A small model leaves `selected_tools` empty for explicit commands ("Run ls", "add objective: …"). Explicit phrasings are now
+  matched by trigger rules stored with each tool (`tools/triggers.py`); the model decides everything else. This took Meta
+  Intelligence from 60% to 100% and World Intelligence from 82% to 100% between two runs.
+- Judgement tools (bias, ethics, red-team, contradictions, risk briefings) return `[]` for a 3B model unless prompted with a worked
+  example; with one they found the planted problems 3 runs out of 3. Drafting tools now retry once, telling the model why the
+  first draft was rejected.
+
+Known limits (honest):
+- **Run-to-run variance is real.** Between consecutive runs a department moved by up to 20 points before the trigger rules, and
+  2 of 85 tasks still fail on a typical run (aria "consistent statements" can report a conflict that is not there). A pass means
+  "met the bar on the recorded run", not "never fails". Re-run before relying on it, and after any change to code.
+- The fingerprint covers agents, tools, trigger rules, suite and model, but **not the Python code of the tools or pipeline**.
+  Verification of a department can look current after a code change that was never re-tested.
+- The suites are written by the same people who build the system; they are a regression gate, not an independent audit.
+- Neo4j is offline here, so `knowledge_graph_query` is untested end to end (reported as skipped, not passed).
+- Web research depends on external search. Free engines throttle one IP; set a Brave or Tavily key for reliable results.
+- Local model: a 4 GB GPU limits this to ~3B models (see the benchmark in the README of this phase's commit message).
+
 ## One source of truth (applies to every phase)
 
 ```
