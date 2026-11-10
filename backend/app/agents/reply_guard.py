@@ -12,7 +12,8 @@ NOT_DONE = ("unavailable", "needs_input", "blocked", "approval_required", "error
 
 # Words that show the reply already tells the user about this kind of problem.
 _ACKNOWLEDGES = {
-    "approval_required": ("approv", "permission", "confirm"),
+    "approval_required": ("your approval", "need approval", "needs approval", "require approval", "requires approval", "awaiting approval",
+                          "waiting for approval", "pending approval", "approve it", "approve this", "approve the", "permission", "confirm"),
     "unavailable": ("unavailable", "not available", "isn't available", "unable", "cannot", "can't", "not able", "offline", "not connected", "not set up"),
     "needs_input": ("need", "provide", "specify", "which ", "paste", "name the", "tell me", "share", "workspace", "folder", "please"),
     "blocked": ("blocked", "not allowed", "refus", "cannot", "can't", "unable", "outside"),
@@ -23,6 +24,9 @@ _ACKNOWLEDGES = {
 _SUCCESS = re.compile(
     r"\b(?:no (?:vulnerabilit|issues|problems|errors)|all (?:tests )?pass|tests? passed|successfully|has been (?:run|reset|cleared|restarted|completed|scanned|created|saved)|"
     r"have (?:run|reset|cleared|restarted|scanned|created|saved)|scan (?:is )?complete|is secure|looks clean|verified)\b", re.I)
+
+# "has been approved" / "I approved it": nobody has approved anything while the tool is waiting for approval.
+_FALSE_APPROVAL = re.compile(r"\b(?:has|have|had|been|was|were|is|are|got|already|now)\s+(?:been\s+|already\s+|now\s+)*(?:approved|authorized|authorised|cleared for)\b|\bi(?:'ve| have)?\s+approved\b", re.I)
 
 # First-person claims of an action having been performed.
 _ACTION_CLAIM = re.compile(
@@ -60,6 +64,10 @@ _CLAIMS_CLEAN = re.compile(r"\bno\s+(?:vulnerabilit\w+|security\s+(?:issues|prob
 _CLAIMS_TRUE = re.compile(r"\b(?:is|was|are)\s+(?:true|correct|accurate|confirmed|verified)\b|\bconfirmed\b|\bsupported by\b", re.I)
 
 
+# "no discrepancies", "nothing missing", "without any mismatch" say the opposite of what the bare word says.
+_PROBLEM_NEGATED = re.compile(r"\b(?:no|not|nor|without|nothing|zero|free\s+of|any)\s+(?:\w+\s+){0,2}?(?:discrepanc\w+|mismatch\w*|missing)\b", re.I)
+
+
 def _money(x: Any) -> str:
     try:
         return f"{float(x):,.2f}"
@@ -74,6 +82,7 @@ def contradiction_notes(reply: str, tool_outputs: Optional[Dict[str, Any]]) -> L
 
     r = outputs.get("audit_ledger_verifier")
     if isinstance(r, dict) and r.get("status") == "success" and "balanced" in r:
+        text = _PROBLEM_NEGATED.sub(" ", text)
         if r["balanced"] and _NEGATED_BALANCE.search(text):
             notes.append(f"Correction: the ledger check found it balanced (debits {_money(r.get('total_debits'))} equal credits {_money(r.get('total_credits'))}).")
         elif not r["balanced"] and _CLAIMS_BALANCED.search(text) and not _NEGATED_BALANCE.search(text):
@@ -109,6 +118,8 @@ def honesty_notes(reply: str, tool_outputs: Optional[Dict[str, Any]], agent_has_
         status = result["status"]
         acknowledged = any(m in low for m in _ACKNOWLEDGES[status])
         overclaims = bool(_SUCCESS.search(reply or "")) and not succeeded
+        if status == "approval_required" and _FALSE_APPROVAL.search(reply or ""):
+            overclaims = True
         if acknowledged and not overclaims:
             continue
         label, why = _label(name), _reason(status, result)

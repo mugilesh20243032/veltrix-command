@@ -53,6 +53,15 @@ def test_error_results_are_reported_with_their_reason():
     assert "Web search failed. search backend down" in out
 
 
+def test_a_reply_that_says_the_tool_was_approved_when_nothing_was_approved_is_corrected():
+    wrong = "I understand. The 'context_reset' tool has been approved for execution and will clear your history."
+    out = apply_honesty_notes(wrong, {"context_reset": {"status": "approval_required", "approval_prompt": "Clear this conversation."}}, True)
+    assert "Correction: Context reset has not run. It needs your approval first." in out
+    honest = "That needs your approval first. Would you like me to go ahead?"
+    assert apply_honesty_notes(honest, {"context_reset": {"status": "approval_required"}}, True) == honest
+    assert apply_honesty_notes("Please approve it and I will run the tests.", APPROVAL, True) == "Please approve it and I will run the tests."
+
+
 LEDGER_OK = {"audit_ledger_verifier": {"status": "success", "balanced": True, "total_debits": 500.0, "total_credits": 500.0, "difference": 0.0}}
 LEDGER_BAD = {"audit_ledger_verifier": {"status": "success", "balanced": False, "total_debits": 205.0, "total_credits": 155.0, "difference": 50.0}}
 
@@ -63,6 +72,13 @@ def test_a_reply_that_contradicts_a_balanced_ledger_is_corrected_with_the_tools_
     assert out.startswith(wrong) and "Correction: the ledger check found it balanced (debits 500.00 equal credits 500.00)." in out
     right = "The ledger is balanced: debits equal credits."
     assert apply_honesty_notes(right, LEDGER_OK, True) == right
+
+
+def test_saying_there_are_no_discrepancies_is_not_mistaken_for_reporting_one():
+    for fine in ("The totals are equal at 500, so there are no discrepancies.", "Everything is balanced and nothing is missing.",
+                 "It is balanced, without any mismatch."):
+        assert apply_honesty_notes(fine, LEDGER_OK, True) == fine, fine
+    assert "Correction" in apply_honesty_notes("There is a discrepancy in the Sales entry.", LEDGER_OK, True)
 
 
 def test_a_reply_that_calls_an_unbalanced_ledger_balanced_is_corrected():
