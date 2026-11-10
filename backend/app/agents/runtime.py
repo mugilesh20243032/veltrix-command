@@ -197,7 +197,10 @@ class AgentRuntime:
                     # Suppress agent_search if no matched agent
                     if t_name == "agent_search" and not t_val.get("matched_agent"):
                         continue
-                    clean_dict = {k: v for k, v in t_val.items() if k not in ("status", "executor", "id") and v}
+                    # Keep meaningful falsy values (0, False, []): "difference: 0", "balanced: true", "issues: []" are
+                    # facts the answer must not contradict. The status is shown as the outcome of the tool.
+                    clean_dict = {("outcome" if k == "status" else k): v for k, v in t_val.items()
+                                  if k not in ("executor", "id") and v is not None and v != ""}
                     if clean_dict:
                         tool_context_blocks.append(f"• Tool [{t_name}]: {json.dumps(clean_dict, default=str)}")
                 else:
@@ -208,7 +211,11 @@ class AgentRuntime:
                     f"\nVerified Tool Research & Execution Data:\n"
                     + "\n".join(tool_context_blocks)
                     + "\n\nINSTRUCTION: Synthesize the verified tool data naturally into your conversational answer. "
-                      "Do NOT quote raw tool names, database IDs, or internal handler syntax directly."
+                      "Do NOT quote raw tool names, database IDs, or internal handler syntax directly. "
+                      "The tool data is authoritative: report numbers and yes/no results exactly as given and never contradict them "
+                      "(for example, if a ledger says balanced: true, do not say it is unbalanced or that entries are missing). "
+                      "If a tool's outcome is unavailable, needs_input, approval_required, blocked or error, it did NOT run: "
+                      "say so plainly and give the reason shown, and do not describe results it did not produce."
                 )
 
         if context:

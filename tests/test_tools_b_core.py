@@ -104,6 +104,28 @@ async def test_the_model_being_down_is_never_presented_as_an_answer(monkeypatch)
     assert llm.fallback_count == 1
 
 
+def test_json_parsing_tolerates_how_small_models_actually_answer():
+    parse = _common._first_json_object
+    assert parse('Sure! {"a": 1}') == {"a": 1}
+    assert parse('```json\n{"a": {"b": [1, 2]}}\n```') == {"a": {"b": [1, 2]}}
+    assert parse('{"why": "a } brace and a { brace inside a string", "a": 1}')["a"] == 1
+    assert parse("[]") is None                                                  # a bare list is not an object...
+    assert parse("[]", "items") == {"items": []}                                # ...unless the caller says which key it belongs to
+    assert parse('[{"a": 1}]', "items") == {"items": [{"a": 1}]}
+    assert parse('Here you go: [1, 2] and then {"k": 2}', "items") == {"items": [1, 2]}
+    assert parse("no json here", "items") is None and parse("{broken", "items") is None
+
+
+@pytest.mark.asyncio
+async def test_a_bare_list_answer_is_accepted_for_list_valued_tools(ex, monkeypatch):
+    use_llm(monkeypatch, FakeLLM("[]"))
+    res = await run(ex, "contradiction_detector", "The office opens at nine every day.\nParking is free for staff.")
+    assert res["status"] == "success" and res["contradictions"] == []
+    use_llm(monkeypatch, FakeLLM('[{"a": 1, "b": 2, "why": "different times"}]'))
+    res = await run(ex, "contradiction_detector", "The office opens at nine every day.\nThe office opens at noon every day.")
+    assert len(res["contradictions"]) == 1
+
+
 def test_quote_grounding():
     text = "The  product is the BEST in the world, everyone agrees."
     assert _common.quote_is_grounded("the best in the world", text)

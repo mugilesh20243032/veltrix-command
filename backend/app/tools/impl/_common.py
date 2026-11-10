@@ -54,35 +54,31 @@ async def ask_model(prompt: str, system: str = "", temperature: float = 0.2, max
     return text
 
 
-def _first_json_object(text: str) -> Optional[dict]:
-    start = text.find("{")
-    while start != -1:
-        depth = 0
-        for i in range(start, len(text)):
-            ch = text[i]
-            if ch == "{":
-                depth += 1
-            elif ch == "}":
-                depth -= 1
-                if depth == 0:
-                    try:
-                        value = json.loads(text[start:i + 1])
-                        if isinstance(value, dict):
-                            return value
-                    except ValueError:
-                        pass
-                    break
-        start = text.find("{", start + 1)
+def _first_json_object(text: str, wrap_list_as: Optional[str] = None) -> Optional[dict]:
+    """The first JSON object in the text. With ``wrap_list_as``, a bare JSON array is accepted too and returned as
+    {wrap_list_as: array} (small models often answer ``[]`` or ``[{...}]`` instead of ``{"key": [...]}``)."""
+    decoder = json.JSONDecoder()
+    for pos, ch in enumerate(text):
+        if ch not in "{[":
+            continue
+        try:
+            value, _ = decoder.raw_decode(text[pos:])
+        except ValueError:
+            continue
+        if isinstance(value, dict):
+            return value
+        if isinstance(value, list) and wrap_list_as:
+            return {wrap_list_as: value}
     return None
 
 
-async def ask_json(prompt: str, system: str = "", attempts: int = 2, **kw) -> dict:
+async def ask_json(prompt: str, system: str = "", attempts: int = 2, wrap_list_as: Optional[str] = None, **kw) -> dict:
     """Ask for a JSON object; retry once with a reminder. Malformed output is a failure, not a guess."""
     last = ""
     for attempt in range(attempts):
         reminder = "" if attempt == 0 else "\n\nYour previous reply was not valid JSON. Reply with ONLY one JSON object."
         last = await ask_model(prompt + reminder, system, **kw)
-        data = _first_json_object(last)
+        data = _first_json_object(last, wrap_list_as)
         if data is not None:
             return data
     raise ToolUnavailable("The language model did not return a usable structured answer.")

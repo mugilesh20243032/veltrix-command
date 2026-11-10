@@ -937,6 +937,12 @@ async def concise_formatter_node(state: AgenticState) -> AgenticState:
     min_sentences = 1 if (state.get("intent") == "CONVERSATION_CLOSE" or len(raw.split(".")) <= 2) else 2
     res = global_conversational_formatter.format_human_conversational_turn(raw, agent_key=target_agent, min_sentences=min_sentences, max_sentences=4)
     state["agent_response"] = res["conversational_text"]
+
+    # Compare what the reply says with what the tools actually did, and correct it if they disagree.
+    if target_agent != "maya":
+        from backend.app.agents.reply_guard import apply_honesty_notes
+        definition = global_agent_registry.get_agent_definition(target_agent) or {}
+        state["agent_response"] = apply_honesty_notes(state["agent_response"], state.get("tool_outputs"), bool(definition.get("tools")))
     return state
 
 async def auditor_node(state: AgenticState) -> AgenticState:

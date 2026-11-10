@@ -72,7 +72,7 @@ async def contradiction_detector(agent_key: str, tool_name: str, query: str) -> 
         f"STATEMENTS:\n{_numbered(statements)}\n\nFind pairs that cannot both be true. Reply with JSON: "
         '{"contradictions": [{"a": <number>, "b": <number>, "why": "<one sentence>"}]}. '
         "Return an empty list if there are none. Do not pair a statement with itself.",
-        "You are a careful logician. Only report direct conflicts.", temperature=0.1, max_tokens=600)
+        "You are a careful logician. Only report direct conflicts.", temperature=0.1, max_tokens=600, wrap_list_as="contradictions")
     found = []
     for item in data.get("contradictions") if isinstance(data.get("contradictions"), list) else []:
         if not isinstance(item, dict):
@@ -94,7 +94,7 @@ async def _grounded_review(tool_name: str, text: str, instruction: str, categori
         f"TEXT:\n\"\"\"\n{text[:4000]}\n\"\"\"\n\n{instruction}\nCategories: {', '.join(categories)}.\n"
         'Reply with JSON: {"findings": [{"category": "<one of the categories>", "quote": "<exact words from the TEXT>", '
         '"explanation": "<one sentence>"}]}. Quote exactly; return an empty list if nothing applies.',
-        "You are a precise reviewer. Never quote words that are not in the text.", temperature=0.1, max_tokens=700)
+        "You are a precise reviewer. Never quote words that are not in the text.", temperature=0.1, max_tokens=700, wrap_list_as="findings")
     findings, dropped = [], 0
     for f in data.get("findings") if isinstance(data.get("findings"), list) else []:
         if not isinstance(f, dict):
