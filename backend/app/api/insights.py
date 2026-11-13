@@ -2,7 +2,8 @@
 from fastapi import APIRouter, Depends
 from sqlmodel import Session
 
-from backend.app.api.routes import get_session
+from backend.app.api.routes import _run_owner, get_session
+from backend.app.security.dependencies import Principal, current_principal
 from backend.app.services.runtime_report import build_memory_stats, build_runtime_report
 
 insights_router = APIRouter(prefix="/insights", tags=["Insights"])
@@ -15,6 +16,6 @@ def runtime_report(session: Session = Depends(get_session)):
 
 
 @insights_router.get("/memory")
-def memory_stats(session: Session = Depends(get_session)):
-    """Memory-vault statistics: stored vs. vector-indexed memories, recent writes, vector-store health."""
-    return build_memory_stats(session)
+def memory_stats(session: Session = Depends(get_session), principal: Principal = Depends(current_principal)):
+    """The caller's memory-vault statistics: stored vs. vector-indexed memories, recent writes, vector-store health."""
+    return build_memory_stats(session, user_id=_run_owner(principal))

@@ -100,15 +100,40 @@ def quote_is_grounded(quote: str, source: str) -> bool:
 
 # ── files ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-def workspace_dir() -> str:
-    from backend.app.security.sandbox import global_security_sandbox
-    return global_security_sandbox.workspace_dir
+def _acting_user(user_id: Optional[str] = None) -> str:
+    """The user whose files are meant: the one named, else the owner of the run in progress, else the local owner."""
+    if user_id:
+        return user_id
+    from backend.app.events import run_events
+    ctx = run_events.current_run()
+    return ctx.user_id if ctx else "local"
 
 
-def documents_dir() -> str:
-    path = os.path.abspath(os.environ.get("DOCUMENTS_DIR") or os.path.join(os.getcwd(), "documents"))
+def user_folder(base: str, user_id: Optional[str] = None) -> str:
+    """Each signed-in user works in their own folder under <base>/users/<id>, so one user's tools can neither read nor
+    overwrite another's files. The local owner (single-user installs, the platform owner) keeps the base folder itself.
+    The id is reduced to safe characters, and two different ids can never share a folder."""
+    import hashlib
+    uid = _acting_user(user_id)
+    if uid == "local":
+        return base
+    safe = re.sub(r"[^A-Za-z0-9_-]", "_", uid)[:64] or "user"
+    if safe != uid:
+        safe += "-" + hashlib.sha1(uid.encode("utf-8")).hexdigest()[:8]
+    path = os.path.join(base, "users", safe)
     os.makedirs(path, exist_ok=True)
     return path
+
+
+def workspace_dir(user_id: Optional[str] = None) -> str:
+    from backend.app.security.sandbox import global_security_sandbox
+    return user_folder(global_security_sandbox.workspace_dir, user_id)
+
+
+def documents_dir(user_id: Optional[str] = None) -> str:
+    path = os.path.abspath(os.environ.get("DOCUMENTS_DIR") or os.path.join(os.getcwd(), "documents"))
+    os.makedirs(path, exist_ok=True)
+    return user_folder(path, user_id)
 
 
 def _contained(base: str, target: str) -> Optional[str]:
@@ -120,11 +145,11 @@ def _contained(base: str, target: str) -> Optional[str]:
         return None
 
 
-def resolve_readable(path: str) -> str:
-    """A path the user named, accepted only inside the workspace or the documents folder."""
+def resolve_readable(path: str, user_id: Optional[str] = None) -> str:
+    """A path the user named, accepted only inside that user's workspace or documents folder."""
     if not path or not path.strip():
         raise ToolNeedsInput("Tell me which file or folder (inside the workspace) to use.")
-    for base in (workspace_dir(), documents_dir()):
+    for base in (workspace_dir(user_id), documents_dir(user_id)):
         resolved = _contained(base, path.strip())
         if resolved:
             return resolved
@@ -134,7 +159,7 @@ def resolve_readable(path: str) -> str:
 def resolve_in_workspace(path: str = "") -> str:
     from backend.app.security.sandbox import SecuritySandboxError, global_security_sandbox
     try:
-        return global_security_sandbox.validate_path_jail(path or ".")
+        return global_security_sandbox.validate_path_jail(path or ".", workspace=workspace_dir())
     except SecuritySandboxError as exc:
         raise ToolBlocked(str(exc)) from exc
 

@@ -309,7 +309,9 @@ class ToolExecutor:
         def _search():
             from backend.app.main import get_db_session
             with get_db_session() as session:
-                rows = global_memory_manager.search_memories(session, agent_key, query, limit=5)
+                from backend.app.events import run_events
+                ctx = run_events.current_run()
+                rows = global_memory_manager.search_memories(session, agent_key, query, limit=5, user_id=ctx.user_id if ctx else "local")
                 return global_memory_manager.last_search_mode, [
                     {"content": r.content, "type": r.memory_type, "recorded_at": r.created_at.isoformat()}
                     for r in rows
@@ -390,7 +392,7 @@ class ToolExecutor:
         if not target:
             raise ToolNeedsInput("Tell me which path to check, for example ../notes.txt or /etc/passwd.")
         try:
-            jailed = global_security_sandbox.validate_path_jail(target)
+            jailed = global_security_sandbox.validate_path_jail(target, workspace=_common.workspace_dir())
             return {"status": "success", "tool": tool_name, "path": target, "jailed_path": jailed, "contained": True}
         except Exception as e:
             return {"status": "violation", "tool": tool_name, "path": target, "error": str(e), "contained": False}

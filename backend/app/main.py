@@ -23,7 +23,7 @@ from backend.app.api.implementations import implementations_router
 from backend.app.api.insights import insights_router
 from backend.app.api.auth import auth_router
 from backend.app.api.runs import runs_router, runs_ws_router
-from backend.app.security.dependencies import auth_gate
+from backend.app.security.dependencies import auth_gate, require_admin
 from backend.app.agents.registry import global_agent_registry
 from backend.app.agents.background_scheduler import global_background_scheduler
 from backend.app.recovery.phoenix_engine import global_atlas_monitor
@@ -47,6 +47,8 @@ async def lifespan(app: FastAPI):
     logger.info(f"Initializing {settings.PRODUCT_NAME} Backend Services... (AUTH_MODE={settings.AUTH_MODE})")
     
     SQLModel.metadata.create_all(engine)
+    from backend.app.models.schema_upgrade import upgrade_schema
+    upgrade_schema(engine)
     logger.info("Database tables initialized successfully.")
     
     # Initialize P1.8 isolated persistence tables via versioned migrations
@@ -128,12 +130,12 @@ app.include_router(search_router, prefix=settings.API_PREFIX, dependencies=[Depe
 app.include_router(research_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
 app.include_router(documents_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
 app.include_router(knowledge_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
-app.include_router(evaluations_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
-app.include_router(patterns_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
-app.include_router(reflections_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
-app.include_router(proposals_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
-app.include_router(governance_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
-app.include_router(implementations_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
+app.include_router(evaluations_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate), Depends(require_admin)])
+app.include_router(patterns_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate), Depends(require_admin)])
+app.include_router(reflections_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate), Depends(require_admin)])
+app.include_router(proposals_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate), Depends(require_admin)])
+app.include_router(governance_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate), Depends(require_admin)])
+app.include_router(implementations_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate), Depends(require_admin)])
 app.include_router(insights_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
 app.include_router(auth_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])
 app.include_router(runs_router, prefix=settings.API_PREFIX, dependencies=[Depends(auth_gate)])

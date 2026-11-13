@@ -15,6 +15,17 @@ class TaskManager:
     def __init__(self):
         self.event_bus = global_event_bus
 
+    @staticmethod
+    def _next_task_id(session: Session) -> str:
+        """One counter for all users (task ids are globally unique). Counting rows would reuse an id after a delete."""
+        highest = 0
+        for existing in session.exec(select(Task.task_id)).all():
+            try:
+                highest = max(highest, int(str(existing).rsplit("-", 1)[-1]))
+            except ValueError:
+                continue
+        return f"TASK-{highest + 1:03d}"
+
     async def create_task(
         self,
         session: Session,
@@ -23,10 +34,10 @@ class TaskManager:
         created_by: str = "user",
         assigned_to: Optional[str] = None,
         priority: int = 1,
-        parent_task_id: Optional[str] = None
+        parent_task_id: Optional[str] = None,
+        user_id: str = "local"
     ) -> Task:
-        task_seq = session.exec(select(Task)).all()
-        task_id = f"TASK-{len(task_seq) + 1:03d}"
+        task_id = self._next_task_id(session)
 
         task = Task(
             task_id=task_id,
@@ -37,6 +48,7 @@ class TaskManager:
             status="QUEUED" if assigned_to else "CREATED",
             priority=priority,
             parent_task_id=parent_task_id,
+            user_id=user_id,
             created_at=datetime.now(timezone.utc)
         )
         session.add(task)
@@ -100,8 +112,12 @@ class TaskManager:
         )
         return task
 
-    async def delete_task(self, session: Session, task_id: str) -> bool:
-        task = session.exec(select(Task).where(Task.task_id == task_id)).first()
+    async def delete_task(self, session: Session, task_id: str, user_id: Optional[str] = None) -> bool:
+        """user_id limits the delete to that user's task; None (internal callers) does not."""
+        query = select(Task).where(Task.task_id == task_id)
+        if user_id is not None:
+            query = query.where(Task.user_id == user_id)
+        task = session.exec(query).first()
         if not task:
             return False
         session.delete(task)
@@ -113,8 +129,12 @@ class TaskManager:
         )
         return True
 
-    async def clear_all_tasks(self, session: Session) -> int:
-        tasks = session.exec(select(Task)).all()
+    async def clear_all_tasks(self, session: Session, user_id: Optional[str] = None) -> int:
+        """Clear the queue. With user_id, only that user's tasks; one user must never wipe another's."""
+        query = select(Task)
+        if user_id is not None:
+            query = query.where(Task.user_id == user_id)
+        tasks = session.exec(query).all()
         count = len(tasks)
         for task in tasks:
             session.delete(task)

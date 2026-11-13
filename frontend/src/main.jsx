@@ -3,6 +3,8 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import { FxProvider } from './fx/FxContext';
 import { CatalogProvider } from './context/CatalogContext';
+import { AuthProvider } from './context/AuthContext';
+import { AuthGate } from './components/auth/AuthGate';
 import { RunEventsProvider } from './hooks/useRunEvents';
 import { AvatarSheet } from './components/cyber/AvatarSheet';
 
@@ -30,15 +32,20 @@ import './styles/responsive.css';
 import './styles/avatars.css';
 import './styles/fx.css';
 import './styles/runs.css';
+import './styles/auth.css';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <FxProvider>
-      <CatalogProvider>
-        <RunEventsProvider>
-          {window.location.search.includes('avatars') ? <AvatarSheet /> : <App />}
-        </RunEventsProvider>
-      </CatalogProvider>
+      <AuthProvider>
+        <AuthGate>
+          <CatalogProvider>
+            <RunEventsProvider>
+              {window.location.search.includes('avatars') ? <AvatarSheet /> : <App />}
+            </RunEventsProvider>
+          </CatalogProvider>
+        </AuthGate>
+      </AuthProvider>
     </FxProvider>
   </React.StrictMode>
 );

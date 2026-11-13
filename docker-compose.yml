@@ -23,6 +23,8 @@ services:
       - HTTP_USER_AGENT=${HTTP_USER_AGENT:-}
       - DOCUMENTS_DIR=/documents
       - AUTH_MODE=${AUTH_MODE:-off}
+      - ALLOW_REGISTRATION=${ALLOW_REGISTRATION:-true}
+      - OWNER_EMAILS=${OWNER_EMAILS:-}
       - SECRET_KEY=${SECRET_KEY:-autonomous_ai_org_secret_key_change_in_production}
       - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       - HF_HOME=/models/hf

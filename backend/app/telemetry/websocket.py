@@ -2,10 +2,11 @@ import logging
 import asyncio
 import json
 from typing import List
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.encoders import jsonable_encoder
 from backend.app.services.llm_provider import global_llm_provider
 from backend.app.events.bus import global_event_bus
+from backend.app.security.dependencies import current_principal
 
 logger = logging.getLogger(__name__)
 
@@ -36,17 +37,25 @@ global_telemetry_ws_manager = TelemetryConnectionManager()
 
 @telemetry_ws_router.websocket("/ws/telemetry")
 async def websocket_telemetry_endpoint(websocket: WebSocket):
+    # Machine load is for any signed-in user. The platform event log carries every user's activity (task titles and so on),
+    # so only the platform owner receives it; the user's own activity arrives on /ws/runs.
+    try:
+        principal = current_principal(websocket)
+    except HTTPException:
+        await websocket.close(code=4401)
+        return
+    is_owner = principal.is_local_owner or principal.plan == "owner"
     await global_telemetry_ws_manager.connect(websocket)
     try:
         while True:
             # Gather telemetry + recent events
             telemetry = global_llm_provider.get_telemetry()
-            recent_events = [e.dict() for e in global_event_bus.history[-5:]]
+            recent_events = [e.dict() for e in global_event_bus.history[-5:]] if is_owner else []
             
             payload = {
                 "telemetry": telemetry,
                 "recent_events": recent_events,
-                "active_connections": len(global_telemetry_ws_manager.active_connections)
+                "active_connections": len(global_telemetry_ws_manager.active_connections) if is_owner else None
             }
             await websocket.send_json(jsonable_encoder(payload))
             await asyncio.sleep(1.0)

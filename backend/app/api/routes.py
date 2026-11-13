@@ -1,7 +1,8 @@
 import logging
 import json
+import os
 from backend.app.events.run_events import run_scope
-from backend.app.security.dependencies import LOCAL_OWNER, Principal, current_principal
+from backend.app.security.dependencies import LOCAL_OWNER, Principal, current_principal, require_admin
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Form, Body, WebSocket, WebSocketDisconnect, Response
 from typing import List, Dict, Any, Optional
 from sqlmodel import Session, select
@@ -67,11 +68,11 @@ def get_agent_health(agent_key: str, session: Session = Depends(get_session)):
 
 # --- Tasks API ---
 @tasks_router.get("", response_model=List[Task])
-def list_tasks(session: Session = Depends(get_session)):
-    return session.exec(select(Task).order_by(Task.created_at.desc())).all()
+def list_tasks(session: Session = Depends(get_session), principal: Principal = Depends(current_principal)):
+    return session.exec(select(Task).where(Task.user_id == _run_owner(principal)).order_by(Task.created_at.desc())).all()
 
 @tasks_router.post("")
-async def create_task(payload: Dict[str, Any], session: Session = Depends(get_session)):
+async def create_task(payload: Dict[str, Any], session: Session = Depends(get_session), principal: Principal = Depends(current_principal)):
     title = payload.get("title", "New Task")
     description = payload.get("description", "")
     assigned_to = payload.get("assigned_to")
@@ -79,31 +80,32 @@ async def create_task(payload: Dict[str, Any], session: Session = Depends(get_se
         session=session,
         title=title,
         description=description,
-        assigned_to=assigned_to
+        assigned_to=assigned_to,
+        user_id=_run_owner(principal)
     )
     return task
 
 @tasks_router.get("/{task_id}")
-def get_task(task_id: str, session: Session = Depends(get_session)):
-    task = session.exec(select(Task).where(Task.task_id == task_id)).first()
+def get_task(task_id: str, session: Session = Depends(get_session), principal: Principal = Depends(current_principal)):
+    task = session.exec(select(Task).where(Task.task_id == task_id, Task.user_id == _run_owner(principal))).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
     return task
 
 @tasks_router.delete("")
-async def clear_all_tasks(session: Session = Depends(get_session)):
-    count = await global_task_manager.clear_all_tasks(session)
+async def clear_all_tasks(session: Session = Depends(get_session), principal: Principal = Depends(current_principal)):
+    count = await global_task_manager.clear_all_tasks(session, user_id=_run_owner(principal))
     return {"status": "success", "message": f"Cleared all {count} tasks", "deleted_count": count}
 
 @tasks_router.delete("/{task_id}")
-async def delete_task(task_id: str, session: Session = Depends(get_session)):
-    success = await global_task_manager.delete_task(session, task_id)
+async def delete_task(task_id: str, session: Session = Depends(get_session), principal: Principal = Depends(current_principal)):
+    success = await global_task_manager.delete_task(session, task_id, user_id=_run_owner(principal))
     if not success:
         raise HTTPException(status_code=404, detail="Task not found")
     return {"status": "success", "message": f"Task {task_id} deleted successfully", "task_id": task_id}
 
 # --- Events API ---
-@events_router.get("")
+@events_router.get("", dependencies=[Depends(require_admin)])      # the platform event log has no owner column and carries every user's activity
 def list_events(limit: int = 50, session: Session = Depends(get_session)):
     events = session.exec(select(Event).order_by(Event.created_at.desc()).limit(limit)).all()
     if not events:
@@ -125,12 +127,20 @@ SESSION_CONNECTED_AGENTS = global_session_manager.connected_agents_view
 SESSION_CONVERSATION_HISTORY = global_session_manager.conversation_history_view
 
 # --- Conversations Router using LangGraph Workflow ---
+def _own_session(session_id: str, principal) -> None:
+    """A conversation session belongs to whoever started it. Anyone else gets the same answer as for a session that does not
+    exist, so session ids cannot be probed."""
+    if not global_session_manager.claim(session_id, _run_owner(principal)):
+        raise HTTPException(status_code=404, detail="Session not found")
+
+
 @conversations_router.post("/reset")
-def reset_conversation_session(payload: Dict[str, Any] = Body(...)):
+def reset_conversation_session(payload: Dict[str, Any] = Body(...), principal: Principal = Depends(current_principal)):
     """Explicitly resets conversation state, active specialist session, and pending handoffs for a specific session."""
     old_session_id = payload.get("session_id")
     if old_session_id:
         old_session_id = str(old_session_id).strip()
+        _own_session(old_session_id, principal)
         global_session_manager.reset_session(old_session_id)
 
     import uuid
@@ -145,10 +155,11 @@ def reset_conversation_session(payload: Dict[str, Any] = Body(...)):
     }
 
 @conversations_router.get("/handoff/pending")
-def get_pending_handoff(session_id: str):
+def get_pending_handoff(session_id: str, principal: Principal = Depends(current_principal)):
     """Retrieves authoritative server-side pending handoff for a session."""
     if not session_id:
         raise HTTPException(status_code=400, detail="session_id required")
+    _own_session(session_id.strip(), principal)
     pending = global_session_manager.get_pending_handoff(session_id.strip())
     return {
         "session_id": session_id,
@@ -203,6 +214,7 @@ async def accept_specialist_handoff(payload: Dict[str, Any], principal: Principa
 
     if not session_id:
         raise HTTPException(status_code=400, detail="session_id required")
+    _own_session(session_id, principal)
 
     pending = global_session_manager.get_pending_handoff(session_id)
     if not pending:
@@ -300,6 +312,7 @@ async def converse_with_maya(payload: Dict[str, Any], session: Session = Depends
 
     if not user_input:
         raise HTTPException(status_code=400, detail="Message required")
+    _own_session(session_id, principal)
 
     from backend.app.agents.graph import langgraph_agentic_workflow
 
@@ -408,34 +421,35 @@ async def converse_with_maya(payload: Dict[str, Any], session: Session = Depends
     }
 
 @conversations_router.post("/agent")
-async def sync_connected_agent(payload: Dict[str, Any]):
+async def sync_connected_agent(payload: Dict[str, Any], principal: Principal = Depends(current_principal)):
     session_id = str(payload.get("session_id", "")).strip()
     agent_key = str(payload.get("connected_agent", "maya")).strip().lower()
     if not session_id:
         raise HTTPException(status_code=400, detail="session_id required")
+    _own_session(session_id, principal)
     SESSION_CONNECTED_AGENTS[session_id] = agent_key
     logger.info(f"[SESSION SYNC] Session '{session_id}' connected agent synced to: {agent_key}")
     return {"status": "success", "session_id": session_id, "connected_agent": agent_key}
 
 # --- Council & Meetings API ---
 @council_router.get("/meetings", response_model=List[Meeting])
-def list_meetings(session: Session = Depends(get_session)):
-    return session.exec(select(Meeting).order_by(Meeting.created_at.desc())).all()
+def list_meetings(session: Session = Depends(get_session), principal: Principal = Depends(current_principal)):
+    return session.exec(select(Meeting).where(Meeting.user_id == _run_owner(principal)).order_by(Meeting.created_at.desc())).all()
 
 @council_router.post("/conduct")
-async def conduct_council_meeting(payload: Dict[str, Any], session: Session = Depends(get_session)):
+async def conduct_council_meeting(payload: Dict[str, Any], session: Session = Depends(get_session), principal: Principal = Depends(current_principal)):
     topic = payload.get("topic", "VELTRIX Strategic Alignment")
-    meeting = await global_council_engine.conduct_weekly_council(session, topic=topic)
+    meeting = await global_council_engine.conduct_weekly_council(session, topic=topic, user_id=_run_owner(principal))
     return meeting
 
 # --- Reports API ---
 @reports_router.get("/daily", response_model=List[Report])
-def list_daily_reports(session: Session = Depends(get_session)):
-    return session.exec(select(Report).order_by(Report.created_at.desc())).all()
+def list_daily_reports(session: Session = Depends(get_session), principal: Principal = Depends(current_principal)):
+    return session.exec(select(Report).where(Report.user_id == _run_owner(principal)).order_by(Report.created_at.desc())).all()
 
 @reports_router.post("/daily/generate")
-async def generate_daily_report(session: Session = Depends(get_session)):
-    report = await global_council_engine.generate_daily_briefing(session)
+async def generate_daily_report(session: Session = Depends(get_session), principal: Principal = Depends(current_principal)):
+    report = await global_council_engine.generate_daily_briefing(session, user_id=_run_owner(principal))
     return report
 
 # --- Voice Engine & STT/TTS API ---
@@ -556,9 +570,16 @@ def academic_search_gateway(q: str = Query(...), limit: int = 5):
     return {"query": q, "count": len(papers), "papers": papers}
 
 @documents_router.post("/parse")
-def parse_document_gateway(payload: Dict[str, Any]):
-    file_path = payload.get("file_path", "")
+def parse_document_gateway(payload: Dict[str, Any], principal: Principal = Depends(current_principal)):
+    """Parse a file the caller put in their own workspace. Any other path (the server's own files, another user's folder) is refused."""
     from backend.app.services.document_service import global_document_service
+    from backend.app.tools.impl._common import ToolBlocked, ToolNeedsInput, resolve_readable
+    try:
+        file_path = resolve_readable(str(payload.get("file_path", "")), user_id=_run_owner(principal))
+    except (ToolBlocked, ToolNeedsInput) as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    if not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail="File not found in your workspace.")     # never echo a server path
     return global_document_service.parse_document(file_path)
 
 @system_router.get("/health")
@@ -575,14 +596,19 @@ def system_health_status():
     }
 
 @voice_router.get("/livekit/token")
-def get_livekit_vad_token(identity: str = "user", room: str = "maya_voice_room"):
+def get_livekit_vad_token(identity: str = "user", room: str = "maya_voice_room", principal: Principal = Depends(current_principal)):
+    owner = _run_owner(principal)
+    if owner != LOCAL_OWNER.user_id:
+        # A signed-in user is who their token says, in a room of their own; they cannot claim another identity or join another's room.
+        identity, room = owner, f"{room}-{owner}"
     token = global_livekit_vad_service.generate_token(room_name=room, identity=identity)
     return {"token": token, "identity": identity, "room": room, "vad_enabled": True}
 
 # --- Memory API ---
 @memory_router.get("/{agent_key}")
-def query_agent_memory(agent_key: str, query: str = "", limit: int = 5, session: Session = Depends(get_session)):
-    memories = global_memory_manager.search_memories(session, agent_key, query, limit)
+def query_agent_memory(agent_key: str, query: str = "", limit: int = 5, session: Session = Depends(get_session),
+                       principal: Principal = Depends(current_principal)):
+    memories = global_memory_manager.search_memories(session, agent_key, query, limit, user_id=_run_owner(principal))
     return memories
 
 # --- Continuous Knowledge Intelligence API ---
@@ -595,16 +621,16 @@ def query_knowledge_base(q: str = "", category: Optional[str] = None, limit: int
     return {"query": q, "count": len(items), "items": [i.model_dump() for i in items]}
 
 @research_router.post("/deep")
-async def trigger_deep_research(payload: Dict[str, Any], session: Session = Depends(get_session)):
+async def trigger_deep_research(payload: Dict[str, Any], session: Session = Depends(get_session), principal: Principal = Depends(current_principal)):
     query = payload.get("query", "").strip()
     agent_key = payload.get("agent_key", "aria")
     if not query:
         raise HTTPException(status_code=400, detail="Query is required for deep research.")
     from backend.app.research.engine import global_research_engine
-    result = await global_research_engine.run_deep_research(session, query, originating_agent=agent_key)
+    result = await global_research_engine.run_deep_research(session, query, originating_agent=agent_key, user_id=_run_owner(principal))
     return result
 
-@voice_router.get("/telemetry")
+@voice_router.get("/telemetry", dependencies=[Depends(require_admin)])
 def get_voice_telemetry(session: Session = Depends(get_session)):
     from backend.app.models.entities import STTTelemetry
     logs = session.exec(select(STTTelemetry).order_by(STTTelemetry.created_at.desc()).limit(20)).all()

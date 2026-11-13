@@ -37,7 +37,7 @@ async def task_dispatcher(agent_key: str, tool_name: str, query: str) -> Dict[st
     title = re.sub(r"\s+", " ", text)[:80]
     try:
         with _db() as session:
-            task = await global_task_manager.create_task(session, title=title, description=text, created_by=agent_key, assigned_to=assignee)
+            task = await global_task_manager.create_task(session, title=title, description=text, created_by=agent_key, assigned_to=assignee, user_id=_owner())
             result = {"task_id": task.task_id, "title": task.title, "task_status": task.status, "assigned_to": task.assigned_to}
     except Exception as exc:  # noqa: BLE001
         raise ToolUnavailable(f"The task could not be saved: {exc}") from exc
@@ -53,7 +53,7 @@ async def task_repair(agent_key: str, tool_name: str, query: str) -> Dict[str, A
         raise ToolNeedsInput("Which task should Phoenix recover? Give its id, like TASK-004.")
     task_id = m.group(0).upper()
     with _db() as session:
-        task = session.exec(select(Task).where(Task.task_id == task_id)).first()
+        task = session.exec(select(Task).where(Task.task_id == task_id, Task.user_id == _owner())).first()     # another user's task does not exist for this caller
         if not task:
             return {"status": "error", "tool": tool_name, "error": f"No task {task_id} exists."}
         if task.status not in ("FAILED", "BLOCKED", "RECOVERING", "IN_PROGRESS", "WAITING"):

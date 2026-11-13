@@ -173,6 +173,8 @@ def reset_test_database() -> None:
     from backend.app.main import engine
     assert str(engine.url.database).endswith("_test"), "refusing to clean a non-test database"
     SQLModel.metadata.create_all(engine)
+    from backend.app.models.schema_upgrade import upgrade_schema
+    upgrade_schema(engine)
     with engine.begin() as conn:
         for table in ("objectives", "tasks"):
             conn.execute(text(f"DELETE FROM {table}"))

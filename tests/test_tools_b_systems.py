@@ -43,7 +43,7 @@ def ws(tmp_path, monkeypatch):
 
 
 async def approved(ex, tool, query, agent="forge", session_id="sess-1"):
-    with run_scope("tester", session_id, approved=[tool]):
+    with run_scope("local", session_id, approved=[tool]):          # the local owner works in the workspace root these fixtures fill
         return (await ex.execute_agent_tools(agent, [tool], query))[tool]
 
 

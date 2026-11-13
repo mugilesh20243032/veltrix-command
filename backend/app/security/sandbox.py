@@ -51,10 +51,11 @@ class CommandSandbox:
         except SyntaxError as e:
             raise SecuritySandboxError(f"Syntax error in code provided for sandboxed execution: {e}")
 
-    def validate_path_jail(self, target_path: str) -> str:
-        """Ensures file access stays inside the workspace. Symlinks are resolved, and containment is checked by
-        path components, so a sibling such as '<workspace>_evil' or a '../' escape is rejected."""
-        base = os.path.realpath(self.workspace_dir)
+    def validate_path_jail(self, target_path: str, workspace: str = None) -> str:
+        """Ensures file access stays inside the workspace (the given one, e.g. a user's own folder, else the shared one).
+        Symlinks are resolved, and containment is checked by path components, so a sibling such as '<workspace>_evil'
+        or a '../' escape is rejected."""
+        base = os.path.realpath(workspace or self.workspace_dir)
         candidate = target_path if os.path.isabs(target_path) else os.path.join(base, target_path)
         resolved = os.path.realpath(candidate)
         try:

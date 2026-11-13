@@ -87,3 +87,13 @@ def require_user(principal: Principal = Depends(current_principal)) -> Principal
     if principal.is_anonymous:
         raise _unauthorized()
     return principal
+
+
+def require_admin(principal: Principal = Depends(current_principal)) -> Principal:
+    """Platform-owner routes (self-improvement, governance, system telemetry). They act on the platform itself, not on one
+    user's data, so an ordinary account must never reach them. 401 when not signed in, 403 when signed in without the plan."""
+    if principal.is_anonymous:
+        raise _unauthorized()
+    if not (principal.is_local_owner or principal.plan == "owner"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This area is for the platform owner.")
+    return principal

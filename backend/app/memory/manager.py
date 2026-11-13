@@ -109,8 +109,10 @@ class MultiTierMemoryManager:
         session_id: str,
         content: str,
         memory_type: str = "interaction",
+        user_id: str = "local",
     ) -> AgentMemory:
         memory = AgentMemory(
+            user_id=user_id,
             agent_key=agent_key.lower(),
             session_id=session_id,
             memory_type=memory_type,
@@ -151,28 +153,31 @@ class MultiTierMemoryManager:
             logger.warning("Could not index memory %s in Qdrant: %s", memory.id, exc)
             return False
 
-    def search_memories(self, session: Session, agent_key: str, query: str, limit: int = 5) -> List[AgentMemory]:
-        """Most relevant memories for an agent. Semantic when possible, otherwise newest first."""
+    def search_memories(self, session: Session, agent_key: str, query: str, limit: int = 5,
+                        user_id: Optional[str] = None) -> List[AgentMemory]:
+        """Most relevant memories for an agent. Semantic when possible, otherwise newest first.
+
+        user_id limits the result to that user's memories. The database row is the authority on ownership (the vector
+        index only knows the agent), so semantic hits are re-checked against it and never returned for another user.
+        None means unscoped and is for internal callers only."""
         agent_key = agent_key.lower()
         if query and query.strip():
-            hits = self._semantic_ids(agent_key, query, limit)
+            hits = self._semantic_ids(agent_key, query, limit * 6 if user_id is not None else limit)
             if hits:
-                rows = {
-                    m.id: m
-                    for m in session.exec(select(AgentMemory).where(AgentMemory.id.in_(hits))).all()
-                }
-                ordered = [rows[i] for i in hits if i in rows]
+                found = select(AgentMemory).where(AgentMemory.id.in_(hits))
+                if user_id is not None:
+                    found = found.where(AgentMemory.user_id == user_id)
+                rows = {m.id: m for m in session.exec(found).all()}
+                ordered = [rows[i] for i in hits if i in rows][:limit]
                 if ordered:
                     self.last_search_mode = "semantic"
                     return ordered
 
         self.last_search_mode = "recency"
-        return session.exec(
-            select(AgentMemory)
-            .where(AgentMemory.agent_key == agent_key)
-            .order_by(AgentMemory.created_at.desc())
-            .limit(limit)
-        ).all()
+        recent = select(AgentMemory).where(AgentMemory.agent_key == agent_key)
+        if user_id is not None:
+            recent = recent.where(AgentMemory.user_id == user_id)
+        return session.exec(recent.order_by(AgentMemory.created_at.desc()).limit(limit)).all()
 
     def _semantic_ids(self, agent_key: str, query: str, limit: int) -> List[str]:
         embedder = self._get_embedder()

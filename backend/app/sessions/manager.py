@@ -46,6 +46,16 @@ class SessionManager:
         # sessions whose turn counter has been reconciled with persisted trajectories
         self._seeded_sessions: set = set()
         self._seed_lock = threading.Lock()
+        # session_id -> the user who started it. Whoever uses a session id first owns it; nobody else may use it.
+        self._owners: Dict[str, str] = {}
+
+    def claim(self, session_id: str, user_id: str) -> bool:
+        """Record user_id as the owner of a new session, or confirm an existing owner. False when another user owns it."""
+        with self._lock:
+            return self._owners.setdefault(session_id, user_id) == user_id
+
+    def owner_of(self, session_id: str) -> Optional[str]:
+        return self._owners.get(session_id)
 
     # --- Property views for backwards compatibility ---
     @property
@@ -754,6 +764,7 @@ class SessionManager:
             self._trajectory_events.pop(session_id, None)
             self._turn_counters.pop(session_id, None)
             self._seeded_sessions.discard(session_id)
+            self._owners.pop(session_id, None)
             # Remove specialist sessions matching session_id
             keys_to_remove = [k for k in self._specialist_sessions.keys() if k[0] == session_id]
             for k in keys_to_remove:

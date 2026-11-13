@@ -17,6 +17,11 @@ class Settings(BaseSettings):
     # off = local dev, nobody logs in | optional = a token identifies the user, anonymous allowed (demo) | required = hosted
     AUTH_MODE: str = os.getenv("AUTH_MODE", "off").lower()
     ACCESS_TOKEN_TTL_MINUTES: int = int(os.getenv("ACCESS_TOKEN_TTL_MINUTES", "1440"))
+    # Who may create accounts. "false" closes sign-up (existing accounts keep working), e.g. for a private showcase.
+    ALLOW_REGISTRATION: bool = os.getenv("ALLOW_REGISTRATION", "true").lower() not in {"0", "false", "no", "off"}
+    # Comma-separated emails that become the platform owner (plan "owner") when they register. Owners may use the admin
+    # routes (self-improvement, governance, system telemetry); ordinary accounts may not.
+    OWNER_EMAILS: str = os.getenv("OWNER_EMAILS", "")
     # Browser origins allowed to call the API (comma separated). Never "*": credentials are involved.
     CORS_ORIGINS: str = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173")
     

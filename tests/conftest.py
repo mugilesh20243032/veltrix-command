@@ -30,3 +30,22 @@ _SCRATCH = tempfile.mkdtemp(prefix="veltrix_test_")
 os.environ["DOCUMENTS_DIR"] = os.path.join(_SCRATCH, "documents")
 os.environ["WORKSPACE_DIR"] = os.path.join(_SCRATCH, "workspace")
 atexit.register(shutil.rmtree, _SCRATCH, True)
+
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _test_database_schema():
+    """The shared test database may predate a column (create_all never alters tables); bring it up to date once per run."""
+    try:
+        from sqlmodel import SQLModel
+        from backend.app.main import engine
+        from backend.app.models.schema_upgrade import upgrade_schema
+        assert str(engine.url.database).endswith("_test"), "refusing to touch a non-test database"
+        SQLModel.metadata.create_all(engine)
+        upgrade_schema(engine)
+    except Exception as exc:  # noqa: BLE001 - tests that need no database must still run
+        if "refusing" in str(exc):
+            raise
+    yield

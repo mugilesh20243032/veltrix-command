@@ -73,6 +73,7 @@ class Task(SQLModel, table=True):
     result: Optional[str] = Field(default=None)
     error: Optional[str] = Field(default=None)
     retry_count: int = Field(default=0)
+    user_id: str = Field(default="local", index=True)  # owner; "local" is the single-user / platform owner
 
 class Event(SQLModel, table=True):
     __tablename__ = "events"
@@ -93,6 +94,7 @@ class AgentMemory(SQLModel, table=True):
     content: str
     vector_id: Optional[str] = Field(default=None)
     created_at: datetime = Field(default_factory=utc_now)
+    user_id: str = Field(default="local", index=True)  # owner; "local" is the single-user / platform owner
 
 class Meeting(SQLModel, table=True):
     __tablename__ = "meetings"
@@ -105,6 +107,7 @@ class Meeting(SQLModel, table=True):
     transcript: List[Dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
     summary: Optional[str] = Field(default=None)
     action_items: List[str] = Field(default_factory=list, sa_column=Column(JSON))
+    user_id: str = Field(default="local", index=True)  # owner; "local" is the single-user / platform owner
     created_at: datetime = Field(default_factory=utc_now)
 
 class Report(SQLModel, table=True):
@@ -116,6 +119,7 @@ class Report(SQLModel, table=True):
     author_agent: str = Field(default="maya")
     content: str
     sources: List[Dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
+    user_id: str = Field(default="local", index=True)  # owner; "local" is the single-user / platform owner
     created_at: datetime = Field(default_factory=utc_now)
 
 class RecoveryAttempt(SQLModel, table=True):
@@ -185,6 +189,7 @@ class ResearchRun(SQLModel, table=True):
     subtasks: List[Dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
     extracted_claims: List[Dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
     synthesis_report: Optional[str] = Field(default=None)
+    user_id: str = Field(default="local", index=True)  # owner; "local" is the single-user / platform owner
     created_at: datetime = Field(default_factory=utc_now)
 
 class STTTelemetry(SQLModel, table=True):

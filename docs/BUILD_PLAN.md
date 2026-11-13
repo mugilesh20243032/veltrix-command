@@ -247,3 +247,43 @@ The project stays free to run and open source. Nothing in the default stack need
   remains for real memory (`memory/manager.py`, real local embeddings).
 - **Paid search keys removed.** Brave and Tavily support is gone. Search = SearXNG (self-hosted) -> Google News RSS -> Wikipedia, all keyless.
   Finnhub stays: its free tier needs only a free key, and quotes report `unavailable` without one.
+
+## Phase D status (accounts and isolation: built, verified over real HTTP)
+
+What exists now:
+- **Sign-in screen** (sign in / create account, show-password, server messages, closed-registration state), token kept in
+  `localStorage`, any 401 returns to the login screen, sign-out forgets the token, and the whole app remounts when the person
+  changes so nothing from one account lingers on screen. `GET /api/auth/mode` tells the UI whether to ask for a login at all
+  (`AUTH_MODE=off` keeps local use exactly as before).
+- **Per-user data** (`user_id`, existing rows become the local owner's, added by `models/schema_upgrade.py` on start-up):
+  tasks, memories (the vector index only knows the agent, so hits are re-checked against the owner in PostgreSQL), council
+  meetings, daily reports, research runs, objectives (already), run events and approvals (already), memory-vault statistics.
+- **Conversation sessions** belong to whoever first used the id (`SessionManager.claim`); anyone else gets 404, identical to a
+  session that does not exist. Reset, handoff, agent-sync and chat all check it.
+- **Files**: each account works in `workspace/users/<id>` and `documents/users/<id>`. The path jail, the readers, the shell and
+  the document parser resolve against the caller's folder, so one user cannot read or overwrite another's files.
+- **Platform-owner routes** (self-improvement, governance, implementations, evaluations, patterns, reflections, proposals, the
+  platform event log, voice telemetry) need plan `owner` (`OWNER_EMAILS` at registration); ordinary accounts get 403.
+  `/ws/telemetry` sends machine load to everyone and the platform event log only to the owner.
+- **A hole closed on the way**: `POST /api/documents/parse` read any path on the server (including `.env`). It is now jailed to the
+  caller's workspace.
+- `ALLOW_REGISTRATION=false` closes sign-up. The LiveKit token ignores a client-chosen identity/room for signed-in users.
+
+Evidence: `tests/test_user_isolation.py` (two real accounts through the real routes, tools, files, sessions, memory, admin
+routes, schema upgrade), frontend `auth.test.jsx`, and a live run against a real server in `AUTH_MODE=required`
+(23 checks, two accounts, owner account, hostile document paths).
+
+Known limits (honest):
+- **Tokens are stateless.** Sign-out forgets the token in that browser only; a copied token works until it expires
+  (`ACCESS_TOKEN_TTL_MINUTES`, default 24 h). No refresh, no password reset, no email verification. Needs a mail service (Phase F).
+- **`AUTH_MODE=optional` is not private**: every anonymous visitor shares one workspace. Use `required` for anything real.
+- **Shared on purpose**: the agent catalog, the knowledge base built from public web research (`knowledge_items`), and the
+  platform knowledge-graph rows. A user's *own* research query text is stored per user (`research_runs`), but the facts it
+  adds to the shared knowledge base are visible to all. Decide before launch whether that is acceptable.
+- **Shell and test-runner tools run with the app's privileges** inside the user's folder. The jail checks path arguments, it is not
+  an OS sandbox. Before strangers can run them, move them into a container or gVisor sandbox (Phase F item).
+- The background scheduler and the self-improvement loop act as the local owner; they never touch user rows, but they run on the
+  same GPU, so one heavy user slows everyone. No quotas or rate limits per user yet (Phase F).
+- Task ids (`TASK-007`) come from one global counter, so a user can infer roughly how many tasks the platform holds.
+- Conversation history and session state are in server memory: a restart ends them (the first account to reuse an id after a
+  restart would own it; ids are unguessable 128-bit values, so this is theoretical).

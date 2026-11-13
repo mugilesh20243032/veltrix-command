@@ -18,7 +18,7 @@ class CouncilEngine:
             "maya", "atlas", "phoenix", "aria", "arjun", "warren", "nova", "strategist", "skeptic"
         ]
 
-    async def conduct_weekly_council(self, session: Session, topic: str = "Weekly Organization Alignment & Performance Review") -> Meeting:
+    async def conduct_weekly_council(self, session: Session, topic: str = "Weekly Organization Alignment & Performance Review", user_id: str = "local") -> Meeting:
         logger.info(f"🏛️ [AI COUNCIL] Maya convening Weekly Council meeting on topic: '{topic}'")
         
         transcript = []
@@ -48,6 +48,7 @@ class CouncilEngine:
             transcript=transcript,
             summary=summary_res.get("result", "Council completed."),
             action_items=action_items,
+            user_id=user_id,
             created_at=datetime.now(timezone.utc)
         )
         session.add(meeting)
@@ -66,7 +67,7 @@ class CouncilEngine:
 
         return meeting
 
-    async def generate_daily_briefing(self, session: Session) -> Report:
+    async def generate_daily_briefing(self, session: Session, user_id: str = "local") -> Report:
         logger.info("📰 [DAILY BRIEFING] Maya generating daily organizational briefing.")
         
         # Gather inputs from Nova, Warren, and Atlas
@@ -87,6 +88,7 @@ class CouncilEngine:
             report_type="DAILY_BRIEFING",
             author_agent="maya",
             content=briefing_content,
+            user_id=user_id,
             created_at=datetime.now(timezone.utc)
         )
         session.add(report)

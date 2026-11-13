@@ -4,7 +4,7 @@ Everything here is read from live objects (settings, engine state, the vector st
 the UI never has to hardcode claims about the stack.
 """
 import logging
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 from urllib.parse import urlparse
 
 from sqlalchemy import func, text
@@ -67,22 +67,32 @@ def build_runtime_report(session: Session) -> Dict[str, Any]:
     }
 
 
-def build_memory_stats(session: Session) -> Dict[str, Any]:
+def build_memory_stats(session: Session, user_id: Optional[str] = None) -> Dict[str, Any]:
     from backend.app.memory.embeddings import embedding_status
     from backend.app.memory.manager import global_memory_manager
 
-    total = session.exec(select(func.count()).select_from(AgentMemory)).one()
+    mine = [AgentMemory.user_id == user_id] if user_id is not None else []
+    total = session.exec(select(func.count()).select_from(AgentMemory).where(*mine)).one()
     vector = {**global_memory_manager.status(), "embeddings": embedding_status(), "metric": "cosine"}
     # A vector_id column value proves nothing (old rows point into an abandoned collection of random vectors),
     # so when the store is reachable "indexed" is what it actually holds, capped by the number of memories.
     if vector["reachable"] and vector["points"] is not None:
-        indexed = min(vector["points"], total)
+        if user_id in (None, "local"):          # one owner: the whole index is theirs
+            indexed = min(vector["points"], total)
+        else:
+            # The index is shared, so count this user's memories that it really holds.
+            client = global_memory_manager._get_client()
+            if client is None:
+                indexed = min(vector["points"], total)
+            else:
+                owned = set(session.exec(select(AgentMemory.id).where(*mine)).all())
+                indexed = len(owned & global_memory_manager._indexed_memory_ids(client))
     else:
         indexed = session.exec(
-            select(func.count()).select_from(AgentMemory).where(AgentMemory.vector_id.is_not(None))
+            select(func.count()).select_from(AgentMemory).where(AgentMemory.vector_id.is_not(None), *mine)
         ).one()
     knowledge = session.exec(select(func.count()).select_from(KnowledgeItem)).one()
-    recent = session.exec(select(AgentMemory).order_by(AgentMemory.created_at.desc()).limit(5)).all()
+    recent = session.exec(select(AgentMemory).where(*mine).order_by(AgentMemory.created_at.desc()).limit(5)).all()
     return {
         "total": total,
         "indexed": indexed,

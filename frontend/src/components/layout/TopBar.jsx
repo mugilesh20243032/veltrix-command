@@ -1,6 +1,7 @@
 import React from 'react';
 import { Breadcrumbs } from './Breadcrumbs';
 import { useFx } from '../../fx/FxContext';
+import { UserChip } from '../auth/AuthGate';
 
 export function TopBar({
   activeTab,
@@ -104,6 +105,8 @@ export function TopBar({
           <span>Search</span>
           <kbd>Ctrl+K</kbd>
         </div>
+
+        <UserChip />
       </div>
     </header>
   );

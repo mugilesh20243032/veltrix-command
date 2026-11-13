@@ -54,12 +54,21 @@ def _too_many(retry_after: float) -> HTTPException:
                          headers={"Retry-After": str(int(retry_after) + 1)})
 
 
+@auth_router.get("/mode")
+def auth_mode():
+    """What the sign-in screen needs before anyone is signed in: whether to ask for a login at all, and whether to offer sign-up."""
+    return {"mode": settings.AUTH_MODE, "login_required": settings.AUTH_MODE == "required",
+            "registration_open": settings.ALLOW_REGISTRATION}
+
+
 @auth_router.post("/register", status_code=status.HTTP_201_CREATED)
 def register(body: RegisterRequest, request: Request, session: Session = Depends(get_session)):
     allowed, retry = register_limiter.hit(_client_ip(request))
     if not allowed:
         raise _too_many(retry)
 
+    if not settings.ALLOW_REGISTRATION:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Sign-up is closed on this server.")
     email = normalize_email(body.email)
     if not is_valid_email(email):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Enter a valid email address.")
@@ -69,7 +78,9 @@ def register(body: RegisterRequest, request: Request, session: Session = Depends
     if session.exec(select(User).where(User.email == email)).first():
         raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists.")
 
-    user = User(email=email, password_hash=hash_password(body.password), display_name=body.display_name.strip() or None)
+    owners = {normalize_email(e) for e in settings.OWNER_EMAILS.split(",") if e.strip()}
+    user = User(email=email, password_hash=hash_password(body.password), display_name=body.display_name.strip() or None,
+                plan="owner" if email in owners else "free")
     session.add(user)
     session.commit()
     session.refresh(user)

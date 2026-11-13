@@ -32,6 +32,7 @@ export const api = {
     body: JSON.stringify({ email, password })
   }),
   me: () => request('/api/auth/me'),
+  getAuthMode: () => request('/api/auth/mode'),
 
   // Agent Registry
   getAgents: () => request('/api/agents'),

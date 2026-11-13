@@ -72,7 +72,7 @@ class ResearchEngine:
             "results_count": len(search_results)
         }
 
-    async def run_deep_research(self, session: Session, query: str, originating_agent: str = "aria") -> Dict[str, Any]:
+    async def run_deep_research(self, session: Session, query: str, originating_agent: str = "aria", user_id: str = "local") -> Dict[str, Any]:
         """Comprehensive 12-step DEEP_RESEARCH pipeline."""
         logger.info(f"[RESEARCH ENGINE] Initiating DEEP_RESEARCH for query: '{query}'")
         
@@ -134,7 +134,8 @@ class ResearchEngine:
             originating_agent=originating_agent,
             subtasks=subtasks,
             extracted_claims=extracted_evidence,
-            synthesis_report=synthesis_report
+            synthesis_report=synthesis_report,
+            user_id=user_id
         )
         session.add(run)
         session.commit()
