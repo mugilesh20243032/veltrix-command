@@ -438,19 +438,50 @@ async def test_citations_refuse_internal_addresses_and_need_a_url(ex):
 
 
 @pytest.mark.asyncio
-async def test_knowledge_graph_is_honest_when_neo4j_is_offline(ex, monkeypatch):
-    from backend.app.services.graph_service import global_graph_service
-    monkeypatch.setattr(global_graph_service, "driver", None)
-    res = await run(ex, "knowledge_graph_query", "VELTRIX")
-    assert res["status"] == "unavailable" and "graph_nodes" not in res
+async def test_knowledge_graph_without_a_subject_gives_an_overview(ex):
+    res = await run(ex, "knowledge_graph_query", "What does the knowledge graph contain?")
+    assert res["status"] == "success" and res["overview"]["relations"] > 100 and res["overview"]["entities"] > 38
+    assert {"belongs_to", "has_capability", "has_tool"} <= set(res["overview"]["by_predicate"])
 
 
 @pytest.mark.asyncio
-async def test_knowledge_graph_returns_what_the_database_returns(ex, monkeypatch):
-    from backend.app.services.graph_service import global_graph_service
-    seen = {}
-    monkeypatch.setattr(global_graph_service, "driver", object())
-    monkeypatch.setattr(global_graph_service, "execute_cypher", lambda q, p=None: (seen.update(q=q, p=p) or [{"labels": ["Agent"], "properties": {"name": "Byte"}}]))
+async def test_knowledge_graph_finds_the_relations_of_a_named_agent(ex):
+    res = await run(ex, "knowledge_graph_query", "Search the knowledge graph for the Byte agent")
+    assert res["status"] == "success" and "byte" in res["terms"]
+    assert {r["predicate"] for r in res["relations"] if r["subject"].lower() == "byte"} >= {"belongs_to", "has_role"}
+
+
+@pytest.mark.asyncio
+async def test_knowledge_graph_says_so_when_nothing_matches_and_is_safe_against_injection(ex):
+    for text in ("zzqqxx-nothing", "x'; DROP TABLE knowledge_graph_edges; --", "100%_"):
+        res = await run(ex, "knowledge_graph_query", text)
+        assert res["status"] == "no_results" and res["relations"] == []
+    assert (await run(ex, "knowledge_graph_query", "byte"))["status"] == "success"       # the table is still there
+
+
+@pytest.mark.asyncio
+async def test_knowledge_added_at_run_time_survives_the_registry_sync(ex):
+    from backend.app.agents.registry import global_agent_registry
+    from backend.app.knowledge.graph import global_knowledge_graph as kg
+    from backend.app.main import get_db_session
+    with get_db_session() as session:
+        edge = kg.add_edge(session, "model:qzx-9", "Qzx-9 model", "successor_of", "model:qzx-8", "Qzx-8 model")
+        try:
+            kg.sync_registry(session, global_agent_registry.definitions)
+            kg.sync_registry(session, global_agent_registry.definitions)                 # twice: no duplicates, nothing lost
+            res = kg.search(session, "qzx-9")
+            assert [(r["subject"], r["predicate"], r["object"]) for r in res["relations"]] == [("Qzx-9 model", "successor_of", "Qzx-8 model")]
+        finally:
+            session.delete(session.get(type(edge), edge.id))
+            session.commit()
+
+
+@pytest.mark.asyncio
+async def test_knowledge_graph_reports_a_database_failure_instead_of_an_empty_answer(ex, monkeypatch):
+    from backend.app.knowledge.graph import global_knowledge_graph as kg
+
+    def boom(*a, **k):
+        raise RuntimeError("connection refused")
+    monkeypatch.setattr(kg, "search", boom)
     res = await run(ex, "knowledge_graph_query", "byte")
-    assert res["status"] == "success" and res["nodes"][0]["properties"]["name"] == "Byte"
-    assert seen["p"] == {"term": "byte"} and "$term" in seen["q"] and "byte" not in seen["q"]    # parameterised, never concatenated
+    assert res["status"] == "unavailable" and "relations" not in res

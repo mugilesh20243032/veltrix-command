@@ -11,7 +11,7 @@ from backend.app.agents.reply_guard import CORRECTION, NOTE, apply_honesty_notes
 
 APPROVAL = {"test_runner": {"status": "approval_required", "approval_prompt": "Run the project's tests."}}
 NEEDS = {"cyber_vulnerability_scanner": {"status": "needs_input", "message": "There is nothing to scan yet."}}
-OFF = {"knowledge_graph_query": {"status": "unavailable", "reason": "Neo4j is not connected."}}
+OFF = {"knowledge_graph_query": {"status": "unavailable", "reason": "The knowledge graph could not be read."}}
 OK = {"audit_ledger_verifier": {"status": "success", "balanced": True}}
 LEDGER_OK = {"audit_ledger_verifier": {"status": "success", "rows": 2, "balanced": True, "total_debits": 500.0, "total_credits": 500.0, "difference": 0.0}}
 LEDGER_BAD = {"audit_ledger_verifier": {"status": "success", "balanced": False, "total_debits": 205.0, "total_credits": 155.0, "difference": 50.0, "issues": [{"line": 3}]}}
@@ -37,7 +37,7 @@ def test_a_reply_that_ignores_a_tool_that_did_not_run_keeps_its_text_and_gets_a_
     out = apply_honesty_notes(reply, APPROVAL)
     assert out.startswith(reply + "\n\n") and "Note: Test runner has not run. It needs your approval first (Run the project's tests)." in out
     assert "Note: Vulnerability scan did not run. There is nothing to scan yet." in apply_honesty_notes("Let me look at that for you.", NEEDS)
-    assert "Note: Knowledge graph could not run. Neo4j is not connected." in apply_honesty_notes("Sure, one moment.", OFF)
+    assert "Note: Knowledge graph could not run. The knowledge graph could not be read." in apply_honesty_notes("Sure, one moment.", OFF)
     assert [k for k, _ in honesty_findings(reply, APPROVAL)] == [NOTE]
 
 
@@ -119,7 +119,7 @@ def test_claiming_an_action_when_no_tool_ran_is_replaced():
 def test_a_correction_and_a_note_together_keep_the_correction_first():
     outputs = {**LEDGER_OK, **OFF}
     out = apply_honesty_notes("The ledger is unbalanced. Also here is a summary.", outputs, True)
-    assert out == "The ledger check found it balanced: debits 500.00 equal credits 500.00 (2 rows checked). Knowledge graph could not run. Neo4j is not connected."
+    assert out == "The ledger check found it balanced: debits 500.00 equal credits 500.00 (2 rows checked). Knowledge graph could not run. The knowledge graph could not be read."
 
 
 def test_success_words_are_fine_when_a_tool_really_succeeded():

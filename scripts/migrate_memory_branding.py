@@ -9,7 +9,7 @@ from sqlalchemy import text
 from backend.app.main import get_db_session
 from backend.app.config import settings
 from backend.app.agents.registry import global_agent_registry
-from backend.app.agents.hybrid_sync import sync_definitions_to_qdrant
+from backend.app.knowledge.graph import global_knowledge_graph
 from qdrant_client import QdrantClient
 
 logging.basicConfig(level=logging.INFO)
@@ -18,11 +18,12 @@ logger = logging.getLogger("migrate_branding")
 def migrate_branding():
     logger.info("Starting VELTRIX Memory & Vector Database Migration...")
 
-    # 1. Sync Agent Definitions to Qdrant (agent_knowledge)
-    logger.info("Syncing updated YAML agent definitions to Qdrant...")
+    # 1. Re-derive the knowledge graph's registry rows from the agent definitions (PostgreSQL)
+    logger.info("Syncing updated YAML agent definitions to the knowledge graph...")
     global_agent_registry.load_definitions()
-    sync_definitions_to_qdrant(global_agent_registry)
-    logger.info("Qdrant agent_knowledge sync complete.")
+    with get_db_session() as graph_session:
+        count = global_knowledge_graph.sync_registry(graph_session, global_agent_registry.definitions)
+    logger.info("Knowledge graph sync complete (%d relations).", count)
 
     # 2. Update PostgreSQL records
     logger.info("Checking and updating PostgreSQL records...")

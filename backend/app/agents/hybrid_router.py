@@ -1,10 +1,8 @@
 import re
 import logging
 from typing import Dict, Any, List, Optional, Tuple
-from qdrant_client import QdrantClient
 from backend.app.config import settings
 from backend.app.agents.registry import global_agent_registry
-from backend.app.services.graph_service import global_graph_service
 
 logger = logging.getLogger(__name__)
 
@@ -12,8 +10,8 @@ class HybridAgentRouter:
     """
     Production-Grade Hybrid Agent Router for Maya supervising 38 specialized agents.
     Combines:
-    1. Neo4j Knowledge Graph (Cypher structural capability/role lookup & negative capability filtering)
-    2. Qdrant Vector RAG (Semantic similarity in 'agent_knowledge' collection)
+    1. Structural scoring (capabilities, role and use-case phrases from the agent definitions)
+    2. Text-overlap scoring (the request against everything an agent's definition says about itself)
     3. Multi-factor Capability-Specific Scoring Engine (6-tier priority hierarchy)
     4. Session State Preservation & User Challenge / Self-Correction Handling
     5. Configurable Routing Confidence Thresholding & Clarification Triggering
@@ -23,78 +21,50 @@ class HybridAgentRouter:
         self.confidence_threshold = confidence_threshold or settings.ROUTING_CONFIDENCE_THRESHOLD
         self.routing_traces: List[Dict[str, Any]] = []
 
-    def _query_neo4j_candidates(self, keywords: List[str]) -> Dict[str, float]:
-        """Queries Neo4j Knowledge Graph for structurally relevant agents matching keywords or capabilities."""
-        graph_scores: Dict[str, float] = {}
-        if not global_graph_service.driver or not keywords:
-            return graph_scores
+    @staticmethod
+    def _agent_definitions():
+        for agent_id, data in global_agent_registry.definitions.items():
+            if agent_id.lower() != "maya":
+                yield agent_id.lower(), data
 
-        try:
-            cypher = """
-            MATCH (a:Agent)
-            OPTIONAL MATCH (a)-[:HAS_CAPABILITY]->(c:Capability)
-            OPTIONAL MATCH (a)-[:HAS_ROLE]->(r:Role)
-            OPTIONAL MATCH (a)-[:GOOD_FOR]->(u:UseCase)
-            RETURN a.id AS agent_id, a.name AS name,
-                   collect(c.name) AS caps, r.title AS role, collect(u.phrase) AS keywords
-            """
-            records = global_graph_service.execute_cypher(cypher)
-            for rec in records:
-                agent_id = rec.get("agent_id")
-                if not agent_id or agent_id == "maya":
-                    continue
-                
-                score = 0.0
-                caps = [c.lower() for c in rec.get("caps") if c]
-                kws = [k.lower() for k in rec.get("keywords") if k]
-                role = (rec.get("role") or "").lower()
+    def _structural_scores(self, keywords: List[str]) -> Dict[str, float]:
+        """How well each agent's declared capabilities, role and use-case phrases match the request's keywords.
+        Read straight from the agent definitions: a database would only hold a copy of them."""
+        scores: Dict[str, float] = {}
+        if not keywords:
+            return scores
+        for agent_id, data in self._agent_definitions():
+            caps = [str(c).lower() for c in data.get("capabilities") or []]
+            kws = [str(k).lower() for k in data.get("routing_keywords") or []]
+            role = (data.get("role") or "").lower()
+            score = 0.0
+            for word in keywords:
+                w = word.lower()
+                if any(w in cap for cap in caps):
+                    score += 0.35
+                if any(w in kw for kw in kws):
+                    score += 0.25
+                if w in role:
+                    score += 0.25
+            if score > 0:
+                scores[agent_id] = min(1.0, score)
+        return scores
 
-                for word in keywords:
-                    w = word.lower()
-                    if any(w in cap for cap in caps):
-                        score += 0.35
-                    if any(w in kw for kw in kws):
-                        score += 0.25
-                    if w in role:
-                        score += 0.25
-
-                if score > 0:
-                    graph_scores[agent_id] = min(1.0, score)
-        except Exception as e:
-            logger.warning(f"Neo4j graph query warning: {e}")
-
-        return graph_scores
-
-    def _query_qdrant_candidates(self, prompt: str) -> Dict[str, float]:
-        """Queries Qdrant 'agent_knowledge' collection for semantically relevant agent knowledge."""
-        rag_scores: Dict[str, float] = {}
-        try:
-            qclient = QdrantClient(url=settings.QDRANT_URL, timeout=3.0)
-            collections = [c.name for c in qclient.get_collections().collections]
-            if "agent_knowledge" not in collections:
-                return rag_scores
-
-            p_lower = prompt.lower()
-            tokens = set(re.findall(r'\b[a-z]{3,}\b', p_lower))
-            
-            scroll_res = qclient.scroll(collection_name="agent_knowledge", limit=40)
-            points = scroll_res[0] if scroll_res and isinstance(scroll_res, tuple) else []
-
-            for pt in points:
-                payload = getattr(pt, "payload", {}) or {}
-                agent_id = payload.get("agent_id")
-                if not agent_id or agent_id == "maya":
-                    continue
-
-                text = (payload.get("rich_text") or "").lower()
-                matches = sum(1 for w in tokens if w in text)
-                if matches > 0:
-                    sim = min(1.0, matches * 0.12)
-                    rag_scores[agent_id] = round(sim, 2)
-        except Exception as e:
-            logger.debug(f"Qdrant RAG candidate lookup info: {e}")
-
-        return rag_scores
+    def _text_scores(self, prompt: str) -> Dict[str, float]:
+        """Word overlap between the request and everything each agent's definition says about itself."""
+        scores: Dict[str, float] = {}
+        tokens = set(re.findall(r'\b[a-z]{3,}\b', prompt.lower()))
+        for agent_id, data in self._agent_definitions():
+            text = " ".join([
+                str(data.get("name", "")), str(data.get("role", "")), str(data.get("department", "")),
+                " ".join(data.get("capabilities") or []), " ".join(data.get("tools") or []),
+                " ".join(data.get("routing_keywords") or []), str(data.get("personality", "")),
+                str(data.get("system_prompt", ""))[:200],
+            ]).lower()
+            matches = sum(1 for w in tokens if w in text)
+            if matches > 0:
+                scores[agent_id] = round(min(1.0, matches * 0.12), 2)
+        return scores
 
     def _normalize_word(self, w: str) -> str:
         """Normalizes English words to stem plurals and common suffixes for matching."""
@@ -170,8 +140,8 @@ class HybridAgentRouter:
         self,
         prompt: str,
         task_signals: Dict[str, Any],
-        graph_scores: Dict[str, float],
-        rag_scores: Dict[str, float]
+        structural: Dict[str, float],
+        text_match: Dict[str, float]
     ) -> Dict[str, float]:
         """
         Multi-Factor Capability-Specific Scoring Engine implementing 6-tier Priority Hierarchy:
@@ -198,8 +168,8 @@ class HybridAgentRouter:
             role = defn.get("role", "").lower()
 
             # Base score from Graph + Vector RAG
-            g_score = graph_scores.get(agent_key, 0.0)
-            r_score = rag_scores.get(agent_key, 0.0)
+            g_score = structural.get(agent_key, 0.0)
+            r_score = text_match.get(agent_key, 0.0)
             base_score = (0.2 * g_score) + (0.1 * r_score)
 
             # Priority 1: Capability Match (0.40 max)
@@ -326,8 +296,8 @@ class HybridAgentRouter:
             "user_request": p_clean,
             "extracted_intent": "UNKNOWN",
             "required_capabilities": task_signals["tokens"],
-            "graph_candidates": {},
-            "rag_candidates": {},
+            "structural_scores": {},
+            "text_scores": {},
             "final_scores": {},
             "confidence": 0.0,
             "decision": None
@@ -365,9 +335,9 @@ class HybridAgentRouter:
                 effective_request += " security audit vulnerability authentication authorization issues"
 
             eff_signals = self._extract_task_signals(effective_request)
-            graph_cands = self._query_neo4j_candidates(eff_signals["tokens"])
-            rag_cands = self._query_qdrant_candidates(effective_request)
-            scores = self._calculate_candidate_scores(effective_request, eff_signals, graph_cands, rag_cands)
+            structural_cands = self._structural_scores(eff_signals["tokens"])
+            text_cands = self._text_scores(effective_request)
+            scores = self._calculate_candidate_scores(effective_request, eff_signals, structural_cands, text_cands)
 
             if scores:
                 ranked_challenge = sorted(scores.items(), key=lambda x: x[1], reverse=True)
@@ -415,12 +385,12 @@ class HybridAgentRouter:
                 }
 
         # Step 2: Multi-Factor Candidate Scoring for Request
-        graph_scores = self._query_neo4j_candidates(task_signals["tokens"])
-        rag_scores = self._query_qdrant_candidates(p_clean)
-        final_scores = self._calculate_candidate_scores(p_clean, task_signals, graph_scores, rag_scores)
+        structural = self._structural_scores(task_signals["tokens"])
+        text_match = self._text_scores(p_clean)
+        final_scores = self._calculate_candidate_scores(p_clean, task_signals, structural, text_match)
 
-        trace["graph_candidates"] = graph_scores
-        trace["rag_candidates"] = rag_scores
+        trace["structural_scores"] = structural
+        trace["text_scores"] = text_match
         trace["final_scores"] = final_scores
 
         # Domain Anchor / Concrete Target Detection

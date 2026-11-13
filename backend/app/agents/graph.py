@@ -501,7 +501,7 @@ async def intent_classifier_node(state: AgenticState) -> AgenticState:
         state["recommended_agents"] = []
         return state
 
-    # Step G: Hybrid Agent Routing (Flow 2: Neo4j Graph + Qdrant RAG + Capability Scoring + Confidence Check + Self-Correction)
+    # Step G: Hybrid Agent Routing (Flow 2: structural + text-overlap scoring + Confidence Check + Self-Correction)
     from backend.app.agents.hybrid_router import global_hybrid_router
     routing_result = global_hybrid_router.route_query(norm_input, history)
 

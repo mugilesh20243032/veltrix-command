@@ -110,69 +110,18 @@ def test_the_news_fallback_really_parses_the_rss_feed(monkeypatch):
     assert out[0]["url"] == "https://news.example/a" and out[0]["source"] == "Google Live News RSS"
 
 
-BRAVE = json.dumps({"web": {"results": [{"title": "Webb finds <b>new</b> galaxy", "url": "https://sci.example/webb", "description": "A <strong>distant</strong> galaxy.", "age": "2 days ago"},
-                                          {"title": "Second", "url": "https://sci.example/2", "description": "More."}]}})
-TAVILY = json.dumps({"results": [{"title": "Webb update", "url": "https://t.example/1", "content": "Webb observed a galaxy. " * 40, "score": 0.91, "published_date": "2026-11-08"}]})
-
-
-def keyed(monkeypatch, response, seen):
+def test_no_search_request_is_ever_sent_with_a_key_or_a_browser_disguise(monkeypatch):
     import urllib.request
+    seen = []
 
     def fake_open(req, timeout=5):
         seen.append(req)
-        if isinstance(response, Exception):
-            raise response
-        return FakeResponse(response)
+        return FakeResponse(RSS if "news.google.com" in req.full_url else '{"query": {"search": []}}')
     monkeypatch.setattr(urllib.request, "urlopen", fake_open)
-
-
-def test_without_a_key_no_paid_service_is_ever_contacted(svc, monkeypatch):
-    monkeypatch.delenv("BRAVE_API_KEY", raising=False)
-    monkeypatch.delenv("TAVILY_API_KEY", raising=False)
-    seen = []
-    keyed(monkeypatch, BRAVE, seen)
-    assert svc._search_api("webb", 5) == [] and seen == []
-
-
-def test_brave_results_are_read_from_its_documented_format_and_the_key_goes_in_a_header(svc, monkeypatch):
-    monkeypatch.setenv("BRAVE_API_KEY", "brave-secret")
-    seen = []
-    keyed(monkeypatch, BRAVE, seen)
-    out = svc._search_api("webb telescope", 5)
-    assert [r["url"] for r in out] == ["https://sci.example/webb", "https://sci.example/2"]
-    assert out[0]["snippet"] == "A distant galaxy." and out[0]["title"] == "Webb finds <b>new</b> galaxy" and out[0]["source"] == "Brave Search API"
-    req = seen[0]
-    assert req.get_header("X-subscription-token") == "brave-secret" and "brave-secret" not in req.full_url
-    assert "q=webb+telescope" in req.full_url and "count=5" in req.full_url
-
-
-def test_tavily_is_used_when_only_its_key_is_set(svc, monkeypatch):
-    monkeypatch.delenv("BRAVE_API_KEY", raising=False)
-    monkeypatch.setenv("TAVILY_API_KEY", "tav-secret")
-    seen = []
-    keyed(monkeypatch, TAVILY, seen)
-    out = svc._search_api("webb", 3)
-    assert out[0]["url"] == "https://t.example/1" and len(out[0]["snippet"]) <= 400 and out[0]["source"] == "Tavily"
-    req = seen[0]
-    assert req.get_header("Authorization") == "Bearer tav-secret" and json.loads(req.data) == {"query": "webb", "max_results": 3}
-
-
-def test_a_failing_provider_falls_back_to_the_free_engines_and_never_leaks_its_key(svc, monkeypatch, caplog):
-    import logging
-    monkeypatch.setenv("BRAVE_API_KEY", "brave-secret")
-    keyed(monkeypatch, OSError("could not reach https://api.search.brave.com?token=brave-secret"), [])
-    with caplog.at_level(logging.WARNING):
-        out = svc.search("hit one")                           # the API fails, so the (fake) SearXNG engine answers
-    assert [r["source"] for r in out] == ["test"] * 3
-    assert "brave-secret" not in caplog.text and "OSError" in caplog.text
-
-
-def test_a_keyed_answer_is_used_and_cached(svc, monkeypatch):
-    monkeypatch.setenv("BRAVE_API_KEY", "k")
-    seen = []
-    keyed(monkeypatch, BRAVE, seen)
-    first, second = svc.search("webb telescope"), svc.search("webb telescope")
-    assert first == second and len(seen) == 1 and svc.calls == {"searx": 0, "fallback": 0}
+    monkeypatch.setenv("HTTP_USER_AGENT", "VeltrixTest/1.0 (me@example.org)")
+    SearchService("http://searx.invalid")._search_duckduckgo_fallback("artemis", max_results=5)
+    assert seen and all(r.get_header("User-agent") == "VeltrixTest/1.0 (me@example.org)" for r in seen)
+    assert not any(r.get_header("Authorization") or r.get_header("X-subscription-token") for r in seen)
 
 
 @pytest.mark.asyncio

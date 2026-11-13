@@ -251,15 +251,24 @@ async def citation_manager(agent_key: str, tool_name: str, query: str) -> Dict[s
 # ── knowledge graph ──────────────────────────────────────────────────────────────────────────────────────────
 
 async def knowledge_graph_query(agent_key: str, tool_name: str, query: str) -> Dict[str, Any]:
+    """Search the relations stored in PostgreSQL: the platform's own structure (agents, departments, roles, capabilities,
+    tools) plus anything added at run time. A question with no subject ("what does the graph contain?") gets an overview."""
     import asyncio
-    from backend.app.services.graph_service import global_graph_service as graph
-    if getattr(graph, "driver", None) is None:
-        raise ToolUnavailable("The knowledge graph database (Neo4j) is not connected.")
-    term = re.sub(r"[^\w\s.-]", " ", query).strip()[:80]
-    if term:
-        cypher = ("MATCH (n) WHERE toLower(coalesce(n.name, n.title, n.id, '')) CONTAINS toLower($term) "
-                  "RETURN labels(n) AS labels, properties(n) AS properties LIMIT 10")
-        rows = await asyncio.to_thread(graph.execute_cypher, cypher, {"term": term})
-        return {"status": "success" if rows else "no_results", "tool": tool_name, "term": term, "nodes": rows}
-    rows = await asyncio.to_thread(graph.execute_cypher, "MATCH (n) RETURN labels(n)[0] AS label, count(*) AS count ORDER BY count DESC LIMIT 20")
-    return {"status": "success", "tool": tool_name, "overview": rows}
+    from backend.app.agents.registry import global_agent_registry
+    from backend.app.knowledge.graph import global_knowledge_graph as graph
+    from backend.app.main import get_db_session
+
+    def work() -> Dict[str, Any]:
+        if not global_agent_registry.definitions:
+            global_agent_registry.load_definitions()
+        with get_db_session() as session:
+            graph.ensure_registry(session, global_agent_registry.definitions)
+            return graph.search(session, query)
+
+    try:
+        found = await asyncio.to_thread(work)
+    except Exception as exc:  # noqa: BLE001 - a database problem is reported, never turned into an empty answer
+        raise ToolUnavailable(f"The knowledge graph could not be read from the database ({type(exc).__name__}).")
+    if found.get("overview"):
+        return {"status": "success", "tool": tool_name, **found}
+    return {"status": "success" if found["relations"] else "no_results", "tool": tool_name, **found}

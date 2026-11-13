@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     # Browser origins allowed to call the API (comma separated). Never "*": credentials are involved.
     CORS_ORIGINS: str = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173")
     
-    # Database & Storage Settings (PostgreSQL + pgvector, Redis, Qdrant Vector DB, Neo4j Graph DB)
+    # Database & Storage Settings (PostgreSQL + pgvector, Redis, Qdrant Vector DB)
     _raw_db: str = os.getenv("DATABASE_URL", "sqlite:///./ai_org.db")
     if not os.path.exists("/.dockerenv") and "@postgres:" in _raw_db:
         _raw_db = _raw_db.replace("@postgres:", "@localhost:")
@@ -35,9 +35,6 @@ class Settings(BaseSettings):
     if not os.path.exists("/.dockerenv") and "://qdrant:" in _raw_qdrant:
         _raw_qdrant = _raw_qdrant.replace("://qdrant:", "://localhost:")
     QDRANT_URL: str = _raw_qdrant
-    NEO4J_URI: str = os.getenv("NEO4J_URI", "bolt://localhost:7687")
-    NEO4J_USER: str = os.getenv("NEO4J_USER", "neo4j")
-    NEO4J_PASSWORD: str = os.getenv("NEO4J_PASSWORD", "")
     ROUTING_CONFIDENCE_THRESHOLD: float = float(os.getenv("ROUTING_CONFIDENCE_THRESHOLD", "0.60"))
     
     # LLM & GPU Inference Gateway Settings

@@ -234,7 +234,7 @@ def test_every_case_matches_the_agents_and_tools_that_exist(department):
             assert get_spec(case["approval"]).needs_approval, f"{case['id']}: {case['approval']} does not need approval"
             assert case["approval"] in declared
         for need in case.get("needs") or []:
-            assert need in ("network", "search", "finnhub", "neo4j"), f"{case['id']}: unknown requirement {need}"
+            assert need in ("network", "search", "finnhub"), f"{case['id']}: unknown requirement {need}"
         for fx in case.get("fixtures") or []:
             assert fx["type"] in ("png", "wav")
 

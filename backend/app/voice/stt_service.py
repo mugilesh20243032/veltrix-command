@@ -18,7 +18,7 @@ STT_INITIAL_PROMPT = (
     "Maya, Byte, Aria, Tara, Warren, Shield, Architect, Orbit, Forge, Echo, Luna, Nova, Pulse, Dev, Sentinel. "
     "LLM, LLMs, VRAM, RAM, system RAM, GPU, CPU, CUDA, GGUF, Q4_K_M, AWQ, EXL2, "
     "quantization, inference, latency, throughput, tokens per second, KV cache, context window, "
-    "layer offloading, Ollama, PyTorch, TensorRT, Qdrant, Neo4j, LangGraph, Faster-Whisper."
+    "layer offloading, Ollama, PyTorch, TensorRT, Qdrant, LangGraph, Faster-Whisper."
 )
 
 class STTService:

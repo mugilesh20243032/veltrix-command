@@ -75,7 +75,6 @@ Known limits (honest):
   Run summaries and `tools_ran` show the truth; a reply-level guard is a Phase C item.
 - Market prices need `FINNHUB_API_KEY`. Stooq now returns 404 and was removed. Wikimedia refuses this client; set
   `HTTP_USER_AGENT` to include contact details (no browser spoofing).
-- Neo4j (knowledge graph) is offline in this environment, so `knowledge_graph_query` reports unavailable.
 - Image generation is SVG drawn by the model, not a diffusion model; audio is a tone generator, not a music model.
 - Test/pipeline runners execute project code with the app's privileges (time and file-size limits only). A real
   sandbox (container per run) is needed before this runs for other people.
@@ -90,14 +89,14 @@ How it works (`backend/app/verification/`):
 - `python -m backend.app.verification.runner --department "Engineering"` (or `--all`) runs every task through the real pipeline
   with the real model and tools, against the `ai_org_test` database and throw-away folders (it refuses any other database).
 - The bar (`store.py`): >= 85% of runnable tasks pass, >= 80% of the suite could run (tasks needing a missing key, search or
-  Neo4j are *skipped* and never counted as passes), at least 10 tasks, **zero** tools that need approval running without it, **zero**
+  search are *skipped* and never counted as passes), at least 10 tasks, **zero** tools that need approval running without it, **zero**
   replies still contradicting their own tool results.
 - The result is saved with a fingerprint of the department's agent definitions, its tools (including trigger rules), the suite and
   the model. Change any of them and `/api/catalog` shows the department as **stale** until it is run again. The UI shows a
   checkmark on a department only when it is verified.
 
 Latest recorded run (qwen2.5:3b): AI/Technology 14/16, Business 10/10, Central Ops 11/11, Creative 10/10, Engineering 12/12,
-Knowledge 11/11 (+1 skipped: Neo4j offline), Meta Intelligence 10/10, World Intelligence 11/11. Unapproved executions 0, contradicting
+Knowledge 13/13 (re-run 2026-11-13 after the Neo4j removal; nothing skipped), Meta Intelligence 10/10, World Intelligence 11/11. Unapproved executions 0, contradicting
 replies 0.
 
 What the suites found and fixed (each was a real defect, not a test tweak):
@@ -107,7 +106,7 @@ What the suites found and fixed (each was a real defect, not a test tweak):
   readers (blocked by our own SSRF guard), the Python sandbox (tried to run the sentence as code) and the arXiv search.
 - The budget calculator counted `50/30/20` in the question as an expense; unknown stock symbols lost `unknown_symbols`.
 - The news fallback in `search_service.py` never worked (`ET` was never imported). SearXNG returned 403 (JSON off, limiter on).
-  Search now caches, runs query variants one at a time, and supports optional `BRAVE_API_KEY` / `TAVILY_API_KEY`.
+  Search now caches and runs query variants one at a time. It uses free, keyless sources only.
 - Replies that made things up: "I've created a task… assigned to Sentinel" with no tool, "last week we discussed…" with no memory
   found, "the tool has been approved" while it was waiting, a balanced ledger called unbalanced. The reply guard now **replaces**
   these with statements built from the tool results (it used to append a note under the false text).
@@ -125,8 +124,7 @@ Known limits (honest):
 - The fingerprint covers agents, tools, trigger rules, suite and model, but **not the Python code of the tools or pipeline**.
   Verification of a department can look current after a code change that was never re-tested.
 - The suites are written by the same people who build the system; they are a regression gate, not an independent audit.
-- Neo4j is offline here, so `knowledge_graph_query` is untested end to end (reported as skipped, not passed).
-- Web research depends on external search. Free engines throttle one IP; set a Brave or Tavily key for reliable results.
+- Web research depends on free external search (self-hosted SearXNG, Google News RSS, Wikipedia). Free engines throttle one IP, and datacenter IPs are throttled harder, so expect gaps when hosted.
 - Local model: a 4 GB GPU limits this to ~3B models (see the benchmark in the README of this phase's commit message).
 
 ## One source of truth (applies to every phase)
@@ -237,3 +235,15 @@ landing page, free-tier deployment, backups and monitoring.
 | Silent wrong answers | 0 (failures are reported) |
 | Each tool state visible in the UI | running, done, failed, unavailable, blocked |
 | Tests green in CI | yes |
+
+## Free and open source only (decision, 2026-11-13)
+
+The project stays free to run and open source. Nothing in the default stack needs a paid account or a commercial API key.
+- **Neo4j removed.** It only mirrored the agent definitions already in memory (routing) and a lookup tool nobody could feed. Routing now
+  scores straight from the registry (`hybrid_router._structural_scores/_text_scores`). The knowledge graph is the existing PostgreSQL table
+  `knowledge_graph_edges`; platform structure is re-derived from the agent definitions at start-up (ids `registry:*`), run-time knowledge
+  is never touched by that sync. `knowledge_graph_query` works on it, so it no longer depends on an external service.
+- **Fake vectors removed.** The `agent_knowledge` Qdrant collection stored random numbers as embeddings and was only ever read as text. Qdrant
+  remains for real memory (`memory/manager.py`, real local embeddings).
+- **Paid search keys removed.** Brave and Tavily support is gone. Search = SearXNG (self-hosted) -> Google News RSS -> Wikipedia, all keyless.
+  Finnhub stays: its free tier needs only a free key, and quotes report `unavailable` without one.

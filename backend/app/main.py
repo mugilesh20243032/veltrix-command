@@ -61,12 +61,12 @@ async def lifespan(app: FastAPI):
         global_agent_registry.load_definitions()
         global_agent_registry.sync_to_db(session)
         try:
-            from backend.app.agents.hybrid_sync import sync_definitions_to_neo4j, sync_definitions_to_qdrant
-            sync_definitions_to_neo4j(global_agent_registry)
-            sync_definitions_to_qdrant(global_agent_registry)
+            from backend.app.knowledge.graph import global_knowledge_graph
+            count = global_knowledge_graph.sync_registry(session, global_agent_registry.definitions)
+            logger.info("Knowledge graph: %d registry relations synchronized in PostgreSQL.", count)
         except Exception as e:
-            logger.warning(f"Hybrid Graph/RAG synchronization deferred: {e}")
-    logger.info("Declarative 38-Agent definitions synchronized with database, Neo4j Graph & Qdrant RAG.")
+            logger.warning(f"Knowledge graph synchronization deferred: {e}")
+    logger.info("Declarative agent definitions synchronized with the database.")
 
     global_event_bus.subscribe("*", global_atlas_monitor.on_event)
     logger.info("Atlas Operations Monitor subscribed to central EventBus.")

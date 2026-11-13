@@ -41,7 +41,6 @@ crawl4ai
 
 # Vector & Graph DB
 qdrant-client
-neo4j>=5.18.0
 
 # Document Generation
 fpdf2

@@ -113,7 +113,7 @@ _SPECS: List[ToolSpec] = [
     _ready("ai_ethics_verifier", "Ethics review", "Flags harmful, deceptive, discriminatory or privacy-exposing wording; findings must quote the text.", "Safety"),
     _ready("bias_detector", "Bias review", "Flags stereotypes, one-sided framing and loaded language; findings must quote the text.", "Safety"),
     _ready("geopolitical_risk_analyzer", "Risk briefing", "Summarises risk factors from current news sources; every factor must cite sources.", "World"),
-    _ready("knowledge_graph_query", "Knowledge graph", "Queries the Neo4j knowledge graph for matching nodes.", "Memory"),
+    _ready("knowledge_graph_query", "Knowledge graph", "Searches the knowledge graph stored in PostgreSQL: agents, departments, roles, capabilities, tools and the relations between them.", "Memory"),
 
     # ── Finance & planning (real arithmetic on the user's figures) ───────────────────────────────────────────────
     _ready("financial_portfolio_analyzer", "Portfolio analysis", "Prices holdings you list (US tickers), then reports value, weights and concentration.", "Finance"),

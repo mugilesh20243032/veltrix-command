@@ -12,14 +12,20 @@ from backend.app.config import settings
 logger = logging.getLogger(__name__)
 
 CACHE_TTL_SECONDS = 600.0
+
+
+def _user_agent() -> str:
+    """An honest client name (HTTP_USER_AGENT when set, with contact details, as Wikipedia's policy asks); never a browser disguise."""
+    return os.environ.get("HTTP_USER_AGENT", "").strip() or "VELTRIX/1.0 (open-source research assistant)"
+
 VARIANT_GAP_SECONDS = 0.6
 
 
 class SearchService:
     """
     Unified Open-Source Search Gateway.
-    Primary metasearch backend: SearXNG (containerized, 0 API keys required).
-    Fallback backend: Open-Source DuckDuckGo parser & Serper (optional).
+    Primary metasearch backend: SearXNG (self-hosted container, no API key, no account).
+    Fallbacks, also free and keyless: Google News RSS and the Wikipedia API.
     Normalizes search results into standardized schema:
     [
       {
@@ -53,9 +59,7 @@ class SearchService:
         if cached and time.monotonic() - cached[0] < CACHE_TTL_SECONDS:
             return [dict(r) for r in cached[1]]
 
-        results = self._search_api(query, max_results)       # a keyed provider, when you have set one up, is the reliable path
-        if not results:
-            results = self._search_searxng(query, category=category, max_results=max_results, time_range=time_range)
+        results = self._search_searxng(query, category=category, max_results=max_results, time_range=time_range)
         if not results:
             logger.info("[SEARCH GATEWAY] SearXNG returned nothing; utilizing the news/Wikipedia fallback.")
             results = self._search_duckduckgo_fallback(query, max_results=max_results)
@@ -115,33 +119,6 @@ class SearchService:
 
         return combined[:10]
 
-    def _search_api(self, query: str, max_results: int) -> List[Dict[str, Any]]:
-        """Optional keyed providers, tried in this order when their key is set in the environment (BRAVE_API_KEY,
-        TAVILY_API_KEY). Free scraped engines throttle a single connection quickly; an API key does not have that problem.
-        Any failure returns [] so the free engines are still tried. The key is only ever sent in a header, never logged."""
-        brave, tavily = os.environ.get("BRAVE_API_KEY", "").strip(), os.environ.get("TAVILY_API_KEY", "").strip()
-        try:
-            if brave:
-                url = "https://api.search.brave.com/res/v1/web/search?" + urllib.parse.urlencode({"q": query, "count": max(1, min(max_results, 20))})
-                req = urllib.request.Request(url, headers={"Accept": "application/json", "X-Subscription-Token": brave, "User-Agent": "VELTRIX/1.0"})
-                with urllib.request.urlopen(req, timeout=8) as resp:
-                    data = json.loads(resp.read().decode("utf-8"))
-                found = [{"title": r.get("title", ""), "url": r.get("url", ""), "snippet": re.sub(r"<[^>]+>", "", r.get("description", "")),
-                          "source": "Brave Search API", "published_date": r.get("age"), "score": round(1.0 - i * 0.05, 2)}
-                         for i, r in enumerate((data.get("web") or {}).get("results", [])[:max_results])]
-                if found:
-                    return found
-            if tavily:
-                req = urllib.request.Request("https://api.tavily.com/search", data=json.dumps({"query": query, "max_results": max_results}).encode("utf-8"),
-                                             headers={"Content-Type": "application/json", "Authorization": f"Bearer {tavily}", "User-Agent": "VELTRIX/1.0"})
-                with urllib.request.urlopen(req, timeout=10) as resp:
-                    data = json.loads(resp.read().decode("utf-8"))
-                return [{"title": r.get("title", ""), "url": r.get("url", ""), "snippet": (r.get("content") or "")[:400], "source": "Tavily",
-                         "published_date": r.get("published_date"), "score": r.get("score", 0.5)} for r in data.get("results", [])[:max_results]]
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("[SEARCH GATEWAY] keyed search provider failed (%s); using the free engines.", type(exc).__name__)
-        return []
-
     def _search_searxng(
         self,
         query: str,
@@ -160,7 +137,7 @@ class SearchService:
             params["time_range"] = time_range
 
         url = f"{self.searxng_url}/search?{urllib.parse.urlencode(params)}"
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (VELTRIX AI Corp Bot)"})
+        req = urllib.request.Request(url, headers={"User-Agent": _user_agent()})
 
         try:
             with urllib.request.urlopen(req, timeout=6) as response:
@@ -192,9 +169,7 @@ class SearchService:
         try:
             encoded_q = urllib.parse.quote(query)
             url = f"https://news.google.com/rss/search?q={encoded_q}&hl=en-US&gl=US&ceid=US:en"
-            headers = {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36'
-            }
+            headers = {"User-Agent": _user_agent()}
             req = urllib.request.Request(url, headers=headers)
             with urllib.request.urlopen(req, timeout=5) as resp:
                 xml_text = resp.read().decode('utf-8', errors='ignore')
@@ -220,7 +195,7 @@ class SearchService:
         if len(results) < max_results:
             try:
                 wiki_url = f"https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch={urllib.parse.quote(query)}&format=json"
-                req_wiki = urllib.request.Request(wiki_url, headers={'User-Agent': 'Mozilla/5.0 (VELTRIX Bot)'})
+                req_wiki = urllib.request.Request(wiki_url, headers={"User-Agent": _user_agent()})
                 with urllib.request.urlopen(req_wiki, timeout=5) as resp_wiki:
                     data = json.loads(resp_wiki.read().decode('utf-8'))
                     search_items = data.get("query", {}).get("search", [])

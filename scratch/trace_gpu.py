@@ -46,8 +46,8 @@ async def run_trace():
     
     # Check score calculations
     task_signals = global_hybrid_router._extract_task_signals(norm_input)
-    graph_scores = global_hybrid_router._query_neo4j_candidates(task_signals["tokens"])
-    rag_scores = global_hybrid_router._query_qdrant_candidates(norm_input)
+    graph_scores = global_hybrid_router._structural_scores(task_signals["tokens"])
+    rag_scores = global_hybrid_router._text_scores(norm_input)
     final_scores = global_hybrid_router._calculate_candidate_scores(norm_input, task_signals, graph_scores, rag_scores)
     print(f"\nTask Signals Tokens: {task_signals['tokens']}")
     print(f"Task Signals Norm Tokens: {task_signals['norm_tokens']}")

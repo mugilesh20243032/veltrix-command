@@ -75,12 +75,21 @@ cases:
 
   - id: kn-library-graph
     agent: library
-    needs: [neo4j]
     prompt: "What does the knowledge graph contain?"
     expect:
       tools_any: [knowledge_graph_query]
       tool_checks:
-        - {tool: knowledge_graph_query, path: status, in: [success, no_results]}
+        - {tool: knowledge_graph_query, path: status, equals: success}
+        - {tool: knowledge_graph_query, path: overview.relations, gte: 100}      # the 38 agents' departments, roles, capabilities, tools
+
+  - id: kn-library-graph-lookup
+    agent: library
+    prompt: "Search the knowledge graph for the Byte agent"
+    expect:
+      tools_any: [knowledge_graph_query]
+      tool_checks:
+        - {tool: knowledge_graph_query, path: status, equals: success}
+        - {tool: knowledge_graph_query, path: relations, len_gte: 3}
 
   - id: kn-library-memory
     agent: library

@@ -87,9 +87,6 @@ def requirement_met(need: str) -> Optional[str]:
         return None if _PROBES["search"] else "web search returned nothing (the search engines are blocking or rate-limiting this connection)"
     if need == "finnhub":
         return None if os.environ.get("FINNHUB_API_KEY") else "FINNHUB_API_KEY is not set"
-    if need == "neo4j":
-        from backend.app.services.graph_service import global_graph_service
-        return None if getattr(global_graph_service, "driver", None) is not None else "Neo4j is not connected"
     return f"unknown requirement '{need}'"
 
 
