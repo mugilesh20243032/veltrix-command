@@ -20,6 +20,12 @@ if _TEST_DB.rstrip("/").rsplit("/", 1)[-1].split("?")[0] == "ai_org":
 
 os.environ["DATABASE_URL"] = _TEST_DB
 
+# The developer's .env may turn accounts on (AUTH_MODE=required, OWNER_EMAILS, closed sign-up). Tests must not inherit that:
+# they assume the default, local single-user setup, and any test about accounts sets what it needs itself.
+os.environ["AUTH_MODE"] = "off"
+os.environ["ALLOW_REGISTRATION"] = "true"
+os.environ["OWNER_EMAILS"] = ""
+
 # Tools write real files (documents, audio, MIDI, SVG) and read the workspace. Tests must never touch the developer's own
 # ./documents and ./workspace folders, so point both at a throw-away directory before any `backend` import.
 import atexit

@@ -58,6 +58,28 @@
   font-size: 0.95rem;
 }
 
+.auth-roles {
+  display: flex;
+  gap: 18px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.auth-roles button {
+  padding: 6px 2px 8px;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.auth-roles button.active { color: var(--accent-secondary); border-bottom-color: var(--accent-secondary); }
+.auth-roles button:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 1px; }
+
 .auth-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;

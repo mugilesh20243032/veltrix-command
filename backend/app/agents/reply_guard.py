@@ -162,6 +162,20 @@ def contradiction_findings(reply: str, outputs: Dict[str, Any]) -> List[Finding]
             out.append((CORRECTION, "I have no saved memory of that conversation, so I can't recall what was discussed."))
             break
 
+    r = outputs.get("agent_search")
+    if isinstance(r, dict) and r.get("status") in ("success", "no_results") and isinstance(r.get("matches"), list):
+        from backend.app.agents.registry import global_agent_registry
+        real = {m.get("name", "").lower() for m in r["matches"]}
+        named = [d.get("name", k).lower() for k, d in global_agent_registry.definitions.items() if k != "maya"
+                 and re.search(r"\b" + re.escape(d.get("name", k).lower()) + r"\b", text.lower())]
+        invented = [n for n in named if n not in real]
+        if invented:
+            if r["matches"]:
+                listing = "; ".join(f"{m['name']} ({m['role']})" for m in r["matches"])
+                out.append((CORRECTION, _sentence(f"The agent search found these agents for that request: {listing}")))
+            else:
+                out.append((CORRECTION, "The agent search found no agent that clearly matches that request, so I can't name one."))
+
     r = outputs.get("fact_checker")
     if isinstance(r, dict) and r.get("verdict") in ("insufficient_evidence", "insufficient", "contradicted", "mixed") and _CLAIMS_TRUE.search(text):
         verdict = str(r["verdict"]).replace("_", " ")

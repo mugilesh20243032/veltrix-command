@@ -348,9 +348,23 @@ class ToolExecutor:
 
     async def _tool_agent_search(self, agent_key: str, tool_name: str, query: str) -> Dict[str, Any]:
         from backend.app.agents.registry import global_agent_registry
+        from backend.app.agents.hybrid_router import global_hybrid_router as router
         match = global_agent_registry.find_agent_by_routing_keyword(query)
-        return {"status": "success", "tool": tool_name, "query": query, "matched_agent": match,
-                "total_registered_agents": len(global_agent_registry.definitions)}
+        # The agents that really fit the request, ranked by the router's own scoring. Maya answers "who can help with X?"
+        # from this list and nothing else.
+        signals = router._extract_task_signals(query)
+        scores = router._calculate_candidate_scores(query, signals, router._structural_scores(signals["tokens"]), router._text_scores(query))
+        ranked = sorted(((k, v) for k, v in scores.items() if v > 0), key=lambda kv: -kv[1])
+        keep = [k for k, v in ranked if v >= max(0.25, ranked[0][1] * 0.6)][:5] if ranked else []
+        if match and match != "maya" and match not in keep:
+            keep.insert(0, match)
+        matches = []
+        for key in keep:
+            d = global_agent_registry.get_agent_definition(key) or {}
+            matches.append({"agent_key": key, "name": d.get("name", key.capitalize()), "role": d.get("role", ""),
+                            "department": d.get("department", ""), "score": round(scores.get(key, 0.0), 2)})
+        return {"status": "success" if matches else "no_results", "tool": tool_name, "query": query, "matched_agent": match,
+                "matches": matches, "total_registered_agents": len(global_agent_registry.definitions)}
 
     async def _tool_event_listener(self, agent_key: str, tool_name: str, query: str) -> Dict[str, Any]:
         from backend.app.events.bus import global_event_bus

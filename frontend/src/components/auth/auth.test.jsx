@@ -140,6 +140,44 @@ describe('sign-in gate', () => {
   });
 });
 
+describe('admin sign-in', () => {
+  const admin = { id: 'a-1', email: 'boss@example.com', display_name: 'Boss', plan: 'owner' };
+
+  async function openAdminTab() {
+    api.getAuthMode.mockResolvedValue(required);
+    render(<Shell />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Admin' }));
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'x@example.com' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'correct horse battery' } });
+  }
+
+  it('turns an ordinary account away on the Admin tab and stores no token', async () => {
+    await openAdminTab();
+    api.login.mockResolvedValue({ access_token: 'tok-user', user });
+    fireEvent.click(submitButton('Sign in'));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/not an administrator/);
+    expect(screen.queryByText('the private app')).toBeNull();
+    expect(getToken()).toBeNull();
+  });
+
+  it('lets an administrator in and marks the account as owner', async () => {
+    await openAdminTab();
+    api.login.mockResolvedValue({ access_token: 'tok-admin', user: admin });
+    fireEvent.click(submitButton('Sign in'));
+    expect(await screen.findByText('the private app')).toBeTruthy();
+    expect(getToken()).toBe('tok-admin');
+    expect(screen.getByText('OWNER')).toBeTruthy();
+  });
+
+  it('never offers public sign-up on the Admin tab', async () => {
+    api.getAuthMode.mockResolvedValue(required);
+    render(<Shell />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Admin' }));
+    expect(screen.queryByRole('tab', { name: 'Create account' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Administrator sign in' })).toBeTruthy();
+  });
+});
+
 describe('friendlyError', () => {
   it('unwraps the server message', () => {
     expect(friendlyError(new Error('API Error 409: {"detail":"An account with this email already exists."}'))).toBe('An account with this email already exists.');

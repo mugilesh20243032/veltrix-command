@@ -284,6 +284,7 @@ async def accept_specialist_handoff(payload: Dict[str, Any], principal: Principa
         "run_id": run.run_id,
         "session_id": session_id,
         "speaker": agent_name,
+        "speaker_key": active_agent,
         "message": agent_response,
         "routed_to": active_agent,
         "emotion": final_state.get("emotion", "warm_empathic"),
@@ -393,6 +394,7 @@ async def converse_with_maya(payload: Dict[str, Any], session: Session = Depends
         "run_id": run.run_id,
         "session_id": session_id,
         "speaker": agent_name,
+        "speaker_key": active_agent,       # who actually wrote this reply; routed_to may be a specialist Maya is only recommending
         "message": agent_response,
         "routed_to": str(target_agent_routed).lower(),
         "raw_transcript": final_state.get("raw_user_input") or raw_transcript,

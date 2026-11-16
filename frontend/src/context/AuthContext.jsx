@@ -70,7 +70,14 @@ export function AuthProvider({ children }) {
     setState((s) => ({ ...s, user: response.user, status: 'signed_in' }));
   }, []);
 
-  const login = useCallback(async (email, password) => accept(await api.login(email, password)), [accept]);
+  // requireAdmin: the Admin tab of the login screen. An ordinary account is turned away before its token is stored.
+  const login = useCallback(async (email, password, { requireAdmin = false } = {}) => {
+    const response = await api.login(email, password);
+    if (requireAdmin && response.user?.plan !== 'owner') {
+      throw new Error('API Error 403: {"detail":"This account is not an administrator. Use the User tab."}');
+    }
+    accept(response);
+  }, [accept]);
   const register = useCallback(async (email, password, displayName) => accept(await api.register(email, password, displayName)), [accept]);
 
   const logout = useCallback(() => {

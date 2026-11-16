@@ -22,6 +22,18 @@ class HybridAgentRouter:
         self.routing_traces: List[Dict[str, Any]] = []
 
     @staticmethod
+    def _short_terms() -> set:
+        """Two-letter words that really are subjects here (UI, UX, AI, ML ...), read from the agents' own keywords and
+        capabilities. A blanket 3-letter minimum silently dropped them, so "agents for UI work" was routed on the leftovers."""
+        found = set()
+        for data in global_agent_registry.definitions.values():
+            for phrase in list(data.get("routing_keywords") or []) + list(data.get("capabilities") or []):
+                word = str(phrase).lower().strip()
+                if re.fullmatch(r"[a-z]{2}", word):
+                    found.add(word)
+        return found
+
+    @staticmethod
     def _agent_definitions():
         for agent_id, data in global_agent_registry.definitions.items():
             if agent_id.lower() != "maya":
@@ -53,7 +65,8 @@ class HybridAgentRouter:
     def _text_scores(self, prompt: str) -> Dict[str, float]:
         """Word overlap between the request and everything each agent's definition says about itself."""
         scores: Dict[str, float] = {}
-        tokens = set(re.findall(r'\b[a-z]{3,}\b', prompt.lower()))
+        short = self._short_terms()
+        tokens = {w for w in re.findall(r'\b[a-z]{2,}\b', prompt.lower()) if len(w) >= 3 or w in short}
         for agent_id, data in self._agent_definitions():
             text = " ".join([
                 str(data.get("name", "")), str(data.get("role", "")), str(data.get("department", "")),
@@ -96,9 +109,12 @@ class HybridAgentRouter:
             "specialist", "department", "agent", "agents", "what", "which", "who", "tell", "show", "know",
             "want", "like", "can", "you", "our", "all", "help", "about", "your", "role", "doing", "status",
             "tasks", "work", "need", "should", "talk", "understand", "current", "latest", "specifically",
-            "please", "think", "sure", "reconsider"
+            "please", "think", "sure", "reconsider",
+            # words that describe the request, not the subject of it ("list out the agents available for ... related works")
+            "list", "out", "available", "related", "works", "give", "find", "any", "some", "there", "does", "have", "make"
         }
-        raw_tokens = [w for w in re.findall(r'\b[a-z]{3,}\b', p_lower) if w not in stop_words]
+        short = self._short_terms()
+        raw_tokens = [w for w in re.findall(r'\b[a-z]{2,}\b', p_lower) if (len(w) >= 3 or w in short) and w not in stop_words]
         norm_tokens = [self._normalize_word(w) for w in raw_tokens]
 
         # Negation context detection

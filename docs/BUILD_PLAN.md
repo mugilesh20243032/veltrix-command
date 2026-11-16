@@ -287,3 +287,12 @@ Known limits (honest):
 - Task ids (`TASK-007`) come from one global counter, so a user can infer roughly how many tasks the platform holds.
 - Conversation history and session state are in server memory: a restart ends them (the first account to reuse an id after a
   restart would own it; ids are unguessable 128-bit values, so this is theoretical).
+
+### Creating accounts (Phase D addendum)
+With `AUTH_MODE=required` nobody can log in until an account exists. From the project folder:
+- `docker exec -w /app ai_org_backend python -m backend.app.manage seed-test-accounts` makes `admin@veltrix.test` (administrator) and
+  `user1@veltrix.test` / `user2@veltrix.test` (ordinary users) with random passwords printed once. Development only; refused when `ENV=production`.
+- `... manage create-user --email you@example.com --admin` (asks for the password without echo), `list-users`, `set-password`,
+  `promote`, `demote`, `deactivate [--reactivate]`.
+- The login screen has **User** and **Admin** tabs. The Admin tab accepts only administrator accounts (plan `owner`), and public
+  sign-up never creates one; administrators come from this command or from `OWNER_EMAILS` at registration.

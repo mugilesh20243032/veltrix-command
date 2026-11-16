@@ -461,7 +461,9 @@ export function useVoice({ hasGpu = false, onAfterProcess } = {}) {
         }));
       }
 
-      const rawTarget = data.routed_to || data.speaker || connectedAgent;
+      // speaker_key is who wrote the reply. routed_to can name a specialist Maya is only recommending, and treating that as the
+      // speaker labelled Maya's third-person suggestion as Byte and connected the user before they accepted.
+      const rawTarget = data.speaker_key || data.routed_to || data.speaker || connectedAgent;
       const targetAgent = (typeof rawTarget === 'object' && rawTarget ? (rawTarget.agent_key || rawTarget.name) : String(rawTarget || 'maya')).toLowerCase();
       if (targetAgent !== connectedAgent) {
         setConnectedAgent(targetAgent);
