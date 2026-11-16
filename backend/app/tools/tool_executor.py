@@ -367,6 +367,11 @@ class ToolExecutor:
                 "matches": matches, "total_registered_agents": len(global_agent_registry.definitions)}
 
     async def _tool_event_listener(self, agent_key: str, tool_name: str, query: str) -> Dict[str, Any]:
+        from backend.app.events import run_events
+        ctx = run_events.current_run()
+        if ctx is not None and not ctx.is_admin:
+            # The platform event log mixes every user's activity (task titles and so on) and has no owner column.
+            raise ToolBlocked("The platform event log is only visible to the platform owner. Your own activity is in the run history.")
         from backend.app.events.bus import global_event_bus
         history = [e.dict() for e in global_event_bus.history[-5:]]
         return {"status": "success", "tool": tool_name, "recent_events_count": len(history), "recent_events": history}

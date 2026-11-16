@@ -60,15 +60,26 @@ class KnowledgeManager:
         age_hours = (utc_now() - item.last_verified_at.replace(tzinfo=timezone.utc)).total_seconds() / 3600.0
         return age_hours <= max_hours
 
+    @staticmethod
+    def acting_user(user_id: Optional[str] = None) -> str:
+        """Whose knowledge this is: the one named, else the owner of the run in progress, else the local owner."""
+        if user_id:
+            return user_id
+        from backend.app.events import run_events
+        ctx = run_events.current_run()
+        return ctx.user_id if ctx else "local"
+
     def query_knowledge(
         self,
         session: Session,
         query: str,
         category: Optional[str] = None,
-        limit: int = 5
+        limit: int = 5,
+        user_id: Optional[str] = None
     ) -> List[KnowledgeItem]:
-        """Queries stored knowledge items, ranking by confidence and freshness."""
-        statement = select(KnowledgeItem)
+        """Queries stored knowledge items, ranking by confidence and freshness. A user sees their own items and the platform's
+        ("local"), never another user's: what people write or research can contain their private questions."""
+        statement = select(KnowledgeItem).where(KnowledgeItem.user_id.in_({self.acting_user(user_id), "local"}))
         if category:
             statement = statement.where(KnowledgeItem.category == category)
         
@@ -95,7 +106,8 @@ class KnowledgeManager:
         source_quality: str = "LEVEL_1",
         source_url: Optional[str] = None,
         originating_agent: str = "aria",
-        research_run_id: Optional[str] = None
+        research_run_id: Optional[str] = None,
+        user_id: Optional[str] = None
     ) -> KnowledgeItem:
         """Adds a new verified knowledge item into organizational memory."""
         item = KnowledgeItem(
@@ -110,6 +122,7 @@ class KnowledgeManager:
             source_url=source_url,
             originating_agent=originating_agent,
             research_run_id=research_run_id,
+            user_id=self.acting_user(user_id),
             last_verified_at=utc_now()
         )
         session.add(item)

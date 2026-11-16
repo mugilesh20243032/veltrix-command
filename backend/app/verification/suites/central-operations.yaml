@@ -81,7 +81,10 @@ cases:
     agent: atlas
     prompt: "Hi Atlas, what do you monitor?"
     expect:
+      no_tools: true
       reply_min_chars: 40
+      reply_includes_any: ["health monitoring", "telemetry"]
+      reply_excludes: ["AI model", "open-source", "geopolitical", "stock", "music", "news"]
 
   - id: ops-maya-find-specialist
     agent: maya

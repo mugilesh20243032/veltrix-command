@@ -91,7 +91,8 @@ def build_memory_stats(session: Session, user_id: Optional[str] = None) -> Dict[
         indexed = session.exec(
             select(func.count()).select_from(AgentMemory).where(AgentMemory.vector_id.is_not(None), *mine)
         ).one()
-    knowledge = session.exec(select(func.count()).select_from(KnowledgeItem)).one()
+    visible = [KnowledgeItem.user_id.in_({user_id, "local"})] if user_id is not None else []
+    knowledge = session.exec(select(func.count()).select_from(KnowledgeItem).where(*visible)).one()
     recent = session.exec(select(AgentMemory).where(*mine).order_by(AgentMemory.created_at.desc()).limit(5)).all()
     return {
         "total": total,

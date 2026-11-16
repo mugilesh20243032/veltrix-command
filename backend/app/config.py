@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     AUTH_MODE: str = os.getenv("AUTH_MODE", "off").lower()
     ACCESS_TOKEN_TTL_MINUTES: int = int(os.getenv("ACCESS_TOKEN_TTL_MINUTES", "1440"))
     # Who may create accounts. "false" closes sign-up (existing accounts keep working), e.g. for a private showcase.
+    # The autonomous background routines (news, markets, geopolitics, AI releases, system audit every few minutes). They use the same
+    # GPU as users and write into shared stores, so they are off unless you turn them on.
+    BACKGROUND_ROUTINES_ENABLED: bool = os.getenv("BACKGROUND_ROUTINES_ENABLED", "false").lower() in {"1", "true", "yes", "on"}
     ALLOW_REGISTRATION: bool = os.getenv("ALLOW_REGISTRATION", "true").lower() not in {"0", "false", "no", "off"}
     # Comma-separated emails that become the platform owner (plan "owner") when they register. Owners may use the admin
     # routes (self-improvement, governance, system telemetry); ordinary accounts may not.

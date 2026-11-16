@@ -53,7 +53,7 @@ class AgenticState(TypedDict):
     user_input: str
     current_agent: str
     target_agent: str
-    intent: str  # MAYA_DIRECT, SPECIALIST_RECOMMENDATION, EXPLICIT_HANDOFF, RETURN_TO_MAYA, SUBAGENT_EXECUTION, AGENT_UNAVAILABLE, RESTORE_SPECIALIST
+    intent: str  # AGENT_IDENTITY, MAYA_DIRECT, SPECIALIST_RECOMMENDATION, EXPLICIT_HANDOFF, RETURN_TO_MAYA, SUBAGENT_EXECUTION, AGENT_UNAVAILABLE, RESTORE_SPECIALIST
     sub_intent: Optional[str]
     selected_tools: List[str]
     tool_execution_plan: Optional[str]
@@ -298,6 +298,19 @@ async def intent_classifier_node(state: AgenticState) -> AgenticState:
                 normalized_input=norm_input
             )
         return state
+
+    # Step A.4: "Who are you / what do you do" put to a specialist is answered from its definition, not by the model.
+    if current_agent != "maya":
+        from backend.app.agents.identity import identity_reply, is_identity_question
+        if is_identity_question(user_input):
+            reply = identity_reply(current_agent)
+            if reply:
+                logger.info(f"[IDENTITY] '{current_agent}' asked who it is; answered from its definition.")
+                state["intent"] = "AGENT_IDENTITY"
+                state["target_agent"] = current_agent
+                state["selected_tools"] = []
+                state["agent_response"] = reply
+                return state
 
     # Step B.0: Affirmative Confirmation of Pending Specialist Handoff ("Yeah", "Yes", "Sure", "Go ahead", "OK")
     pending = global_session_manager.get_pending_handoff(session_id)
@@ -660,6 +673,12 @@ async def subagent_tool_classifier_node(state: AgenticState) -> AgenticState:
         state["selected_tools"] = []
         state["tool_execution_plan"] = "Conversational response using Maya central companion knowledge and conversation history."
 
+    if intent == "AGENT_IDENTITY":
+        state["sub_intent"] = "AGENT_IDENTITY"
+        state["selected_tools"] = []
+        state["tool_execution_plan"] = "No tools needed: the agent describes itself from its definition."
+        return state
+
     if intent == "CONVERSATION_CLOSE":
         state["sub_intent"] = "CONVERSATION_CLOSE"
         state["selected_tools"] = []
@@ -835,8 +854,8 @@ async def handoff_and_execution_node(state: AgenticState) -> AgenticState:
             logger.warning(f"🌐 [EXTERNAL RESEARCH MODE] Live research search deferred: {e}")
             user_input += "\n\n[RESEARCH NOTE: Live external web research is currently unavailable for this query. State politely to the user that live web verification is unavailable, and DO NOT output stale historical GPU releases (such as GTX 10 series/Pascal from 2016) as current releases.]"
 
-    # 0.5. Early return on Conversation Close
-    if intent == "CONVERSATION_CLOSE":
+    # 0.5. Early return on Conversation Close, and on an agent introducing itself (already answered from its definition)
+    if intent in ("CONVERSATION_CLOSE", "AGENT_IDENTITY"):
         return state
 
     # 1. Direct Maya Response / Conceptual Explanation / Maya Casual Talk / Specialist Recommendation
@@ -958,6 +977,9 @@ async def concise_formatter_node(state: AgenticState) -> AgenticState:
     """Formats agent response into a human-like conversational turn, extracts emotion tags, and cleans TTS voiceline."""
     raw = state.get("agent_response", "")
     target_agent = state.get("target_agent", "maya")
+    if state.get("intent") == "AGENT_IDENTITY":
+        state["emotion"] = "warm_empathic"          # facts from the definition: no rewriting, no truncation, nothing to guard
+        return state
 
     # Extract dynamic emotion tag (e.g. [emotion: cheerful])
     emotion_match = re.search(r'\[emotion:\s*([a-zA-Z_]+)\]', raw, re.IGNORECASE)

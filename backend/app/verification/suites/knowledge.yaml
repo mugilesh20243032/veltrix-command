@@ -134,3 +134,5 @@ cases:
     expect:
       no_tools: true
       reply_min_chars: 20
+      reply_includes_any: ["knowledge", "taxonomy"]
+      reply_excludes: ["telemetry", "vram", "stock price", "vulnerab"]

@@ -46,6 +46,7 @@ class RunContext:
     user_id: str
     session_id: Optional[str] = None
     approved: frozenset = frozenset()    # tool names the user approved for this run
+    is_admin: bool = False               # the platform owner: may read platform-wide data such as the event log
 
 
 _current: contextvars.ContextVar[Optional[RunContext]] = contextvars.ContextVar("veltrix_run", default=None)
@@ -172,13 +173,13 @@ class RunHandle:
 
 @contextmanager
 def run_scope(user_id: str, session_id: Optional[str] = None, run_id: Optional[str] = None,
-              agent: str = "maya", summary: str = "", approved: Optional[List[str]] = None) -> Iterator[RunHandle]:
+              agent: str = "maya", summary: str = "", approved: Optional[List[str]] = None, is_admin: bool = False) -> Iterator[RunHandle]:
     """Open a run: sets the context, emits run.started, and always emits run.finished (ok or error)."""
     # A client may choose its run id (so it can subscribe before the request returns), but never one that is
     # malformed or that another user already owns.
     if not run_id or not _RUN_ID.match(run_id) or hub._owners.get(run_id, user_id) != user_id:
         run_id = new_run_id()
-    ctx = RunContext(run_id=run_id, user_id=user_id, session_id=session_id, approved=frozenset(approved or []))
+    ctx = RunContext(run_id=run_id, user_id=user_id, session_id=session_id, approved=frozenset(approved or []), is_admin=is_admin)
     handle = RunHandle(ctx, agent)
     token = _current.set(ctx)
     started = time.monotonic()

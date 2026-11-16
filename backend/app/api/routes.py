@@ -196,6 +196,11 @@ def _split_tool_outputs(tool_outputs):
     return ran, unavailable
 
 
+def _is_admin(principal) -> bool:
+    """Direct calls (no HTTP) act as the local owner, who is the administrator of a local install."""
+    return principal.is_local_owner or principal.plan == "owner" if isinstance(principal, Principal) else True
+
+
 def _run_owner(principal) -> str:
     """Who owns a run's events. Code that calls a route function directly (no HTTP, so no dependency injection)
     acts as the local owner."""
@@ -261,7 +266,7 @@ async def accept_specialist_handoff(payload: Dict[str, Any], principal: Principa
     }
 
     with run_scope(_run_owner(principal), session_id, payload.get("run_id"), agent=agent_session.agent_key,
-                   summary=f"Connect to {agent_session.agent_key}", approved=_approved_tools(payload)) as run:
+                   summary=f"Connect to {agent_session.agent_key}", approved=_approved_tools(payload), is_admin=_is_admin(principal)) as run:
         final_state = await langgraph_agentic_workflow.ainvoke(initial_state)
         run.agent = str(final_state.get("current_agent") or agent_session.agent_key).lower()
 
@@ -361,7 +366,7 @@ async def converse_with_maya(payload: Dict[str, Any], session: Session = Depends
     }
 
     with run_scope(_run_owner(principal), session_id, payload.get("run_id"), agent=current_connected,
-                   summary=user_input, approved=_approved_tools(payload)) as run:
+                   summary=user_input, approved=_approved_tools(payload), is_admin=_is_admin(principal)) as run:
         final_state = await langgraph_agentic_workflow.ainvoke(initial_state)
         run.agent = str(final_state.get("current_agent") or current_connected).lower()
 
@@ -617,9 +622,10 @@ def query_agent_memory(agent_key: str, query: str = "", limit: int = 5, session:
 knowledge_router = APIRouter(prefix="/knowledge", tags=["Knowledge Intelligence"])
 
 @knowledge_router.get("")
-def query_knowledge_base(q: str = "", category: Optional[str] = None, limit: int = 10, session: Session = Depends(get_session)):
+def query_knowledge_base(q: str = "", category: Optional[str] = None, limit: int = 10, session: Session = Depends(get_session),
+                         principal: Principal = Depends(current_principal)):
     from backend.app.knowledge.manager import global_knowledge_manager
-    items = global_knowledge_manager.query_knowledge(session, query=q, category=category, limit=limit)
+    items = global_knowledge_manager.query_knowledge(session, query=q, category=category, limit=limit, user_id=_run_owner(principal))
     return {"query": q, "count": len(items), "items": [i.model_dump() for i in items]}
 
 @research_router.post("/deep")

@@ -8,6 +8,18 @@ from backend.app.memory.manager import global_memory_manager
 
 logger = logging.getLogger(__name__)
 
+def grounding(tool_outputs):
+    """(grounded, first source url). A routine counts only if at least one tool succeeded with real data; the url is the first link
+    any tool returned, found by reading the tool results, so it is a source the tool actually produced."""
+    import re
+    outputs = tool_outputs if isinstance(tool_outputs, dict) else {}
+    ok = [r for r in outputs.values() if isinstance(r, dict) and r.get("status") == "success"]
+    if not ok:
+        return False, None
+    found = re.search(r"https?://[^\s'\"<>\]]+", str(ok))
+    return True, found.group(0) if found else None
+
+
 class BackgroundSchedulerEngine:
     """
     24/7 Autonomous Background Engine:
@@ -24,6 +36,10 @@ class BackgroundSchedulerEngine:
         self._task = None
 
     async def start(self, get_db_session_func):
+        from backend.app.config import settings
+        if not settings.BACKGROUND_ROUTINES_ENABLED:
+            logger.info("[BACKGROUND SCHEDULER] Autonomous routines are off (set BACKGROUND_ROUTINES_ENABLED=true to run them).")
+            return
         self._running = True
         self._task = asyncio.create_task(self._run_loop(get_db_session_func))
         logger.info(f"🚀 [BACKGROUND SCHEDULER] 24/7 Autonomous Agent Loop started (interval: {self.interval_seconds}s).")
@@ -56,29 +72,32 @@ class BackgroundSchedulerEngine:
 
                 runtime = AgentRuntime(agent_key)
                 result = await runtime.execute_task_with_tools(prompt)
-                task_summary_text = str(result.get("result", ""))[:150]
+                grounded, source_url = grounding(result.get("tool_outputs"))
+                task_summary_text = str(result.get("result", ""))[:150] if grounded else "No tool returned real data, so nothing was saved."
 
-                with get_db_session_func() as session:
-                    # Save to persistent multi-tier memory
-                    global_memory_manager.store_memory(
-                        session=session,
-                        agent_key=agent_key,
-                        session_id="24_7_autonomous_loop",
-                        content=f"Autonomous Activity: {task_summary_text}"
-                    )
-
-                    # Ingest into Continuous Knowledge Intelligence Base
-                    from backend.app.knowledge.manager import global_knowledge_manager
-                    global_knowledge_manager.add_knowledge_item(
-                        session=session,
-                        title=f"Autonomous Research [{agent_key.upper()}]: {prompt[:40]}",
-                        claim=task_summary_text,
-                        content=str(result.get("result", "")),
-                        category="ORGANIZATIONAL",
-                        confidence=0.92,
-                        source="24/7 Background Research Scheduler",
-                        originating_agent=agent_key
-                    )
+                if grounded:
+                    with get_db_session_func() as session:
+                        # Memory and knowledge are written only from what a tool really returned, never from the model's prose alone.
+                        global_memory_manager.store_memory(
+                            session=session,
+                            agent_key=agent_key,
+                            session_id="24_7_autonomous_loop",
+                            content=f"Autonomous Activity: {task_summary_text}"
+                        )
+                        if source_url:                 # knowledge needs a source a reader can open
+                            from backend.app.knowledge.manager import global_knowledge_manager
+                            global_knowledge_manager.add_knowledge_item(
+                                session=session,
+                                title=f"Background routine [{agent_key.upper()}]: {prompt[:40]}",
+                                claim=task_summary_text,
+                                content=str(result.get("result", "")),
+                                category="ORGANIZATIONAL",
+                                confidence=0.7,
+                                source="Background routine (tool-backed)",
+                                source_url=source_url,
+                                originating_agent=agent_key,
+                                user_id="local",
+                            )
 
                 # Emit real-time event so UI displays live activity stream
                 await global_event_bus.emit(
@@ -88,7 +107,7 @@ class BackgroundSchedulerEngine:
                         "agent_key": agent_key,
                         "agent_name": str(runtime.definition.get("name", agent_key.capitalize())),
                         "task_summary": task_summary_text,
-                        "status": "COMPLETED"
+                        "status": "COMPLETED" if grounded else "SKIPPED_NO_DATA"
                     }
                 )
 

@@ -85,6 +85,8 @@ cases:
     expect:
       no_tools: true
       reply_min_chars: 20
+      reply_includes_any: ["narrative", "communication"]
+      reply_excludes: ["telemetry", "vram", "stock price", "vulnerab"]
 
   - id: cre-lens-blue-image
     agent: lens

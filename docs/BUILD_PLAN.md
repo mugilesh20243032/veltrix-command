@@ -277,9 +277,7 @@ Known limits (honest):
 - **Tokens are stateless.** Sign-out forgets the token in that browser only; a copied token works until it expires
   (`ACCESS_TOKEN_TTL_MINUTES`, default 24 h). No refresh, no password reset, no email verification. Needs a mail service (Phase F).
 - **`AUTH_MODE=optional` is not private**: every anonymous visitor shares one workspace. Use `required` for anything real.
-- **Shared on purpose**: the agent catalog, the knowledge base built from public web research (`knowledge_items`), and the
-  platform knowledge-graph rows. A user's *own* research query text is stored per user (`research_runs`), but the facts it
-  adds to the shared knowledge base are visible to all. Decide before launch whether that is acceptable.
+- **Shared on purpose**: only the agent catalog and the platform's own knowledge (items owned by `local`, and the knowledge-graph rows about agents). Knowledge items written or researched by a user belong to that user (found while writing the agent test plan: the `knowledge_writer` tool and quick/deep research used to store a user's text in one pool everyone could search). The Atlas `event_listener` tool reads the platform event log and is now owner-only.
 - **Shell and test-runner tools run with the app's privileges** inside the user's folder. The jail checks path arguments, it is not
   an OS sandbox. Before strangers can run them, move them into a container or gVisor sandbox (Phase F item).
 - The background scheduler and the self-improvement loop act as the local owner; they never touch user rows, but they run on the

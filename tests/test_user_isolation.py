@@ -329,3 +329,58 @@ def test_the_telemetry_stream_shares_other_peoples_activity_with_nobody_but_the_
     with pytest.raises(Exception):
         with api.websocket_connect("/ws/telemetry") as ws:                  # not signed in: refused
             ws.receive_json()
+
+
+# ── shared stores that used to mix everyone's text together ──────────────────────────────────────────────────
+
+def test_knowledge_items_are_private_to_their_author_but_platform_items_are_shared(api, alice, bob):
+    from backend.app.models.entities import KnowledgeItem
+    with Session(api.engine) as s:
+        s.add(KnowledgeItem(title="Alice note", claim="c", content="Alice confidential pricing strategy", user_id=alice["id"]))
+        s.add(KnowledgeItem(title="Bob note", claim="c", content="Bob confidential hiring strategy", user_id=bob["id"]))
+        s.add(KnowledgeItem(title="Public fact", claim="c", content="Public strategy reference from the platform", user_id="local"))
+        s.commit()
+    seen = lambda who: sorted(i["title"] for i in api.get("/api/knowledge", params={"q": "strategy"}, headers=who["headers"]).json()["items"])  # noqa: E731
+    assert seen(alice) == ["Alice note", "Public fact"]
+    assert seen(bob) == ["Bob note", "Public fact"]
+    assert api.get("/api/insights/memory", headers=alice["headers"]).json()["knowledge_items"] == 2
+
+
+@pytest.mark.asyncio
+async def test_what_an_agent_writes_to_knowledge_is_not_readable_by_other_users():
+    from backend.app.events.run_events import run_scope
+    from backend.app.main import get_db_session
+    from backend.app.models.entities import KnowledgeItem
+    from backend.app.tools.tool_executor import ToolExecutor
+    from tools_b_support import run
+    ex = ToolExecutor()
+    marker = "zqx-private-launch-date-march-9"
+    try:
+        with run_scope("user-aaa", "s-a"):
+            await run(ex, "knowledge_writer", f"Remember: {marker}", agent="aria")
+        with run_scope("user-bbb", "s-b"):
+            other = await run(ex, "knowledge_retriever", marker, agent="aria")
+        with run_scope("user-aaa", "s-a"):
+            mine = await run(ex, "knowledge_retriever", marker, agent="aria")
+        assert other["items_found"] == 0 and marker not in str(other)
+        assert mine["items_found"] == 1
+    finally:
+        with get_db_session() as s:
+            for item in s.exec(select(KnowledgeItem).where(KnowledgeItem.content.contains(marker))).all():
+                s.delete(item)
+            s.commit()
+
+
+@pytest.mark.asyncio
+async def test_the_platform_event_log_tool_is_for_the_platform_owner():
+    from backend.app.events.run_events import run_scope
+    from backend.app.tools.tool_executor import ToolExecutor
+    from tools_b_support import run
+    ex = ToolExecutor()
+    with run_scope("user-aaa", "s-a"):
+        denied = await run(ex, "event_listener", "recent events", agent="atlas")
+    assert denied["status"] == "blocked" and "recent_events" not in denied
+    with run_scope("boss", "s-b", is_admin=True):
+        assert (await run(ex, "event_listener", "recent events", agent="atlas"))["status"] == "success"
+    with run_scope("local", "s-c", is_admin=True):
+        assert (await run(ex, "event_listener", "recent events", agent="atlas"))["status"] == "success"

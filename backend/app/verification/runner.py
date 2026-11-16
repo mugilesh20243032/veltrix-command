@@ -223,9 +223,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     from fastapi.testclient import TestClient
     from backend.app.main import app
     reset_test_database()
+    # The harness drives the app in-process as the single local user. A developer's .env may switch accounts on
+    # (AUTH_MODE=required), which would answer every request with 401 and record a department as 0% - so pin it off here.
+    from backend.app.config import settings
+    settings.AUTH_MODE = "off"
     exit_code = 0
     try:
         with TestClient(app) as client:                 # runs the app's startup (agent registry, services) like a real server
+            probe = client.get("/api/agents")
+            if probe.status_code != 200:                 # never record results from a harness that cannot reach the app
+                print(f"Cannot reach the API ({probe.status_code}); nothing was run and nothing was saved.")
+                return 2
             for department in departments:
                 print(f"\n=== {department}  (model {store.current_model()})", flush=True)
                 report = run_department(department, args.case, root, client)

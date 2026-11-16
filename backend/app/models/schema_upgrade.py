@@ -11,7 +11,7 @@ from sqlalchemy import inspect, text
 logger = logging.getLogger(__name__)
 
 # Tables whose rows belong to one user.
-OWNED_TABLES = ("tasks", "agent_memories", "meetings", "reports", "research_runs")
+OWNED_TABLES = ("tasks", "agent_memories", "meetings", "reports", "research_runs", "knowledge_items")
 OWNER_DEFAULT = "local"
 
 
