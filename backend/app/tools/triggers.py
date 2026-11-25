@@ -32,9 +32,16 @@ TRIGGERS: Dict[str, Tuple[str, ...]] = {
     "task_repair": (r"\b(?:repair|recover|retry)\b[^.?!]{0,30}\btask\b",),
     "context_reset": (r"\b(?:reset|clear)\b[^.?!]{0,30}\b(?:context|conversation|history)\b",),
     "agent_restart": (r"\brestart\b[^.?!]{0,30}\b(?:session|agent)\b",),
-    "system_telemetry": (r"\bsystem health\b|\bhow (?:is|healthy is) the system\b",),
+    # Atlas's whole job is reading the machine, so any question about its load, memory, GPU, temperature or health reads it live.
+    # Without this the model sometimes skipped the tool and answered from earlier numbers in the chat (inventing "a minute ago").
+    "system_telemetry": (r"\bsystem health\b|\bhow (?:is|healthy is) the system\b",
+                         # (a bare definition question - "What is VRAM?", "What does GPU mean?" - is a concept, not a request to read the machine)
+                         r"(?s)^(?!\s*(?:what\s+(?:is|are|does)|explain|define)\s+(?:a\s+|an\s+|the\s+)?(?:cpu|ram|vram|gpu|cuda|telemetry)"
+                         r"(?:\s+(?:mean|stand\s+for))?\s*[?.!]?\s*$)(?=.*\b(?:cpu|ram|vram|gpu|temperature|utili[sz]ation|telemetry)\b)",
+                         r"\b(?:health|status|load)\s+of\s+the\s+(?:system|node|machine|server)\b|\b(?:node|machine|server)\s+status\b",
+                         r"\bis\s+(?:anything|something)\s+wrong\b|\bone-?line\s+status\b|\b(?:minute|moment|hour)s?\s+ago\b"),
     "system_health_audit": (r"\bsystem health\b|\bhow healthy is the system\b",),
-    "event_listener": (r"\b(?:recent|latest)\s+(?:system\s+)?events\b",),
+    "event_listener": (r"\b(?:recent|latest|last(?:\s+\d+|\s+few)?)\s+(?:system\s+)?(?:events|logs?)\b|\bsystem\s+events\b|\bwhat\s+(?:events\s+)?happened\b",),
     "memory_retriever": (r"\bdo you remember\b|\bwhat did we (?:discuss|say|talk)\b|\bremind me what\b",),
     "knowledge_graph_query": (r"\bknowledge graph\b",),
     # finance

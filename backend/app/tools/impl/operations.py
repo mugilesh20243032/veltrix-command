@@ -30,10 +30,24 @@ async def task_dispatcher(agent_key: str, tool_name: str, query: str) -> Dict[st
     text = re.sub(r"^(please\s+)?(create|add|dispatch|queue|new)\s+(a\s+)?(new\s+)?task\s*(to|for|:)?\s*", "", query.strip(), flags=re.I).strip()
     if len(text.split()) < 3:
         raise ToolNeedsInput("Describe the task in a sentence (what needs doing).")
-    assignee = None
+    assignee, how, why = None, "none", ""
     m = re.search(r"\b(?:assign(?:ed)?(?: it)? to|for)\s+([A-Za-z]+)\b", text, re.I)
-    if m and m.group(1).lower() in global_agent_registry.definitions:
-        assignee = m.group(1).lower()
+    if m:
+        named = m.group(1).lower()
+        if named in global_agent_registry.definitions:
+            assignee = named
+        else:                                        # a display name such as "Devon" for the dev agent
+            found = global_agent_registry.find_agent_by_name_or_alias(m.group(1))
+            assignee = found if found and found != "maya" else None
+        if assignee:
+            how = "named"
+    if not assignee:
+        # Nobody was named: if the task clearly belongs to one agent's designation, give it to that agent.
+        from backend.app.tools.assignment import suggest_assignee
+        match = suggest_assignee(text)
+        if match:
+            assignee, how = match["agent_key"], "designation"
+            why = f"{match['name']} ({match['role']}) fits this task: {', '.join(match['reasons'][:4])}."
     title = re.sub(r"\s+", " ", text)[:80]
     try:
         with _db() as session:
@@ -41,8 +55,13 @@ async def task_dispatcher(agent_key: str, tool_name: str, query: str) -> Dict[st
             result = {"task_id": task.task_id, "title": task.title, "task_status": task.status, "assigned_to": task.assigned_to}
     except Exception as exc:  # noqa: BLE001
         raise ToolUnavailable(f"The task could not be saved: {exc}") from exc
-    return {"status": "success", "tool": tool_name, **result,
-            "note": "Task created in the task centre." + ("" if assignee else " No agent was named, so it is unassigned.")}
+    if how == "designation":
+        note = f"Task created in the task centre and assigned by designation. {why} Name another agent in the request to choose someone else."
+    elif how == "named":
+        note = "Task created in the task centre and assigned to the agent you named."
+    else:
+        note = "Task created in the task centre. No agent was named and none clearly fits, so it is unassigned."
+    return {"status": "success", "tool": tool_name, **result, "assignment": how, "assignment_reason": why or None, "note": note}
 
 
 async def task_repair(agent_key: str, tool_name: str, query: str) -> Dict[str, Any]:

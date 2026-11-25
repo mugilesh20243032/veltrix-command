@@ -34,6 +34,50 @@ def _short(description: str, limit: int = 90) -> str:
     return first if len(first) <= limit else first[: limit - 1].rstrip() + "..."
 
 
+# ── jobs that belong to someone else ──────────────────────────────────────────────────────────────────────────
+
+# Read-only readings anyone may be asked about in passing; they are not redirected.
+_NOT_REDIRECTED = {"system_telemetry", "event_listener", "node_health_checker"}
+_CONCEPTUAL = re.compile(r"^\s*(?:what\s+(?:is|are|does)|explain|how\s+does|why\s+(?:is|do|does)|define|tell\s+me\s+about)\b", re.I)
+_DESTRUCTIVE_COMMAND = re.compile(
+    r"^\s*(?:(?:please|now|can\s+you|could\s+you|just)\s+)*(?:shut\s*down|power\s*off|reboot|wipe|erase|format|uninstall|kill|terminate|delete|drop)\b", re.I)
+_SHELL_LIKE = {"system_shell", "pipeline_executor", "ast_code_sandbox"}
+
+
+def out_of_role_reply(agent_key: str, message: str) -> Optional[str]:
+    """An honest answer to a request the agent has no tool for.
+
+    Found in testing: asked to "scan svc/ for secrets", a health-monitoring agent said "I will scan the directory", and asked to
+    "shut down the machine" it said "I will proceed with the shutdown". It had no scanner and no shutdown ability, and nothing ran.
+    When the request matches another agent's tool, say whose job it is; when it is a destructive command nobody here can run, say so.
+    Returns None when the agent can handle the request itself (the normal pipeline takes over)."""
+    from backend.app.agents.registry import global_agent_registry
+    from backend.app.tools.registry import get_spec, triggered_tools
+    from backend.app.tools.triggers import TRIGGERS
+    d = global_agent_registry.get_agent_definition(agent_key)
+    text = (message or "").strip()
+    if not d or not text or _CONCEPTUAL.search(text):
+        return None
+    own = list(d.get("tools") or [])
+    if triggered_tools(text, own):
+        return None                                           # one of its own tools fits: let it run
+    for tool, patterns in TRIGGERS.items():
+        if tool in own or tool in _NOT_REDIRECTED or not any(re.search(p, text, re.I) for p in patterns):
+            continue
+        owners = [v for k, v in global_agent_registry.definitions.items()
+                  if k not in (agent_key, "maya") and tool in (v.get("tools") or [])]
+        spec = get_spec(tool)
+        if owners and spec:
+            names = _join([v.get("name", "") for v in owners[:3]])
+            return (f"That's a job for {names} ({spec.label}). I don't have that tool, so I can't do it here and nothing was run. "
+                    f"Say \"connect me to {owners[0].get('name', '')}\" and ask again.")
+    if _DESTRUCTIVE_COMMAND.search(text) and not (set(own) & _SHELL_LIKE):
+        caps = _join([str(c).replace("_", " ") for c in d.get("capabilities") or []])
+        return ("I can't do that: I have no tool that shuts down, deletes or changes anything on the machine, and nothing was run." +
+                (f" What I can do is {caps}." if caps else ""))
+    return None
+
+
 def identity_reply(agent_key: str) -> Optional[str]:
     from backend.app.agents.registry import global_agent_registry
     from backend.app.tools.registry import get_spec

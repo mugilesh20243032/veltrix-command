@@ -62,8 +62,13 @@ def check_freshness(ctx: GuardContext) -> GuardCheckResult:
             details={"threshold_seconds": threshold, "has_telemetry": False},
         )
 
+    # Only the tools that ran for THIS answer can be stale. The session also remembers tools from earlier turns (an event-log call
+    # two minutes ago, say); judging those made the guard block a correct, freshly measured reply as "unable to verify".
+    this_turn = set(ctx.tool_outputs or {})
+    timestamps = {k: v for k, v in ctx.tool_timestamps.items() if k in this_turn} if this_turn else ctx.tool_timestamps
+
     # Check timestamps for relevant tools
-    for tool_name, t_stamp in ctx.tool_timestamps.items():
+    for tool_name, t_stamp in timestamps.items():
         if t_stamp.tzinfo is None:
             t_stamp = t_stamp.replace(tzinfo=timezone.utc)
 

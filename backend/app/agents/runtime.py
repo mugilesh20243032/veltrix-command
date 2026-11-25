@@ -10,6 +10,23 @@ from backend.app.agents.registry import global_agent_registry
 
 logger = logging.getLogger(__name__)
 
+REPLY_TIMEOUT_SECONDS = 60.0
+
+
+def model_unavailable_text(tool_outputs: Optional[Dict[str, Any]]) -> str:
+    """What to say when the language model did not answer: that fact, plus anything the tools really returned."""
+    from backend.app.agents.reply_guard import _live_sentence, _telemetry_reading
+    outputs = tool_outputs if isinstance(tool_outputs, dict) else {}
+    reading = _telemetry_reading(outputs)
+    if reading:
+        return "The language model did not answer in time, so here are the raw readings instead. " + _live_sentence(reading)
+    ran = [n.replace("_", " ") for n, r in outputs.items() if isinstance(r, dict) and r.get("status") == "success"]
+    if ran:
+        return (f"The language model did not answer in time, so I can't summarise the result. The tool ran ({', '.join(ran)}); "
+                "ask again in a moment for the summary.")
+    return "The language model did not answer in time, so I can't reply to that right now. Please try again in a moment."
+
+
 class AgentRuntime:
     """
     Uniform execution runtime for all specialized agents.
@@ -300,11 +317,21 @@ class AgentRuntime:
         )
 
         try:
+            fallbacks_before = getattr(self.llm, "fallback_count", 0)
+            # A cold model takes 10-30 s to load on this 4 GB GPU (Ollama unloads it after 30 s idle). The client's 15 s default turned
+            # that first reply into a "timeout"; allow a cold start before calling it a failure.
             response = await self.llm.generate(
                 prompt=effective_task,
                 system_prompt=system_prompt,
-                temperature=0.2
+                temperature=0.2,
+                timeout=REPLY_TIMEOUT_SECONDS
             )
+            from backend.app.config import settings as _settings
+            if getattr(self.llm, "fallback_count", 0) != fallbacks_before and not _settings.ALLOW_CANNED_LLM_FALLBACK:
+                # The model did not answer (timeout, overload, offline) and the client served its canned stand-in text. That text is a
+                # made-up reply dressed as the agent's (one of them was a Maya-style "I searched our 38-agent matrix" answer to a CPU question).
+                # Say plainly that the model did not answer, and give whatever the tools really returned.
+                response = model_unavailable_text(tool_outputs)
 
             from backend.app.agents.graph import enforce_max_sentences
             clean_response = enforce_max_sentences(response, max_sentences=4)

@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     # Who may create accounts. "false" closes sign-up (existing accounts keep working), e.g. for a private showcase.
     # The autonomous background routines (news, markets, geopolitics, AI releases, system audit every few minutes). They use the same
     # GPU as users and write into shared stores, so they are off unless you turn them on.
+    # When the language model does not answer, the client can serve canned stand-in text. That is a test double: it reads like a
+    # real reply, so with this off (the default) an agent says plainly that the model did not answer instead.
+    ALLOW_CANNED_LLM_FALLBACK: bool = os.getenv("ALLOW_CANNED_LLM_FALLBACK", "false").lower() in {"1", "true", "yes", "on"}
     BACKGROUND_ROUTINES_ENABLED: bool = os.getenv("BACKGROUND_ROUTINES_ENABLED", "false").lower() in {"1", "true", "yes", "on"}
     ALLOW_REGISTRATION: bool = os.getenv("ALLOW_REGISTRATION", "true").lower() not in {"0", "false", "no", "off"}
     # Comma-separated emails that become the platform owner (plan "owner") when they register. Owners may use the admin

@@ -301,16 +301,26 @@ async def intent_classifier_node(state: AgenticState) -> AgenticState:
 
     # Step A.4: "Who are you / what do you do" put to a specialist is answered from its definition, not by the model.
     if current_agent != "maya":
-        from backend.app.agents.identity import identity_reply, is_identity_question
-        if is_identity_question(user_input):
-            reply = identity_reply(current_agent)
-            if reply:
-                logger.info(f"[IDENTITY] '{current_agent}' asked who it is; answered from its definition.")
-                state["intent"] = "AGENT_IDENTITY"
-                state["target_agent"] = current_agent
-                state["selected_tools"] = []
-                state["agent_response"] = reply
-                return state
+        from backend.app.agents.identity import identity_reply, is_identity_question, out_of_role_reply
+        # "Who are you" and "do something I have no tool for" both have a factual answer in the definitions and tool registry, so
+        # they are answered from there rather than left to a small model that will happily promise to do it.
+        reply = identity_reply(current_agent) if is_identity_question(user_input) else out_of_role_reply(current_agent, user_input)
+        if reply:
+            logger.info(f"[IDENTITY] '{current_agent}' answered from its definition without the model.")
+            state["intent"] = "AGENT_IDENTITY"
+            state["target_agent"] = current_agent
+            state["selected_tools"] = []
+            state["agent_response"] = reply
+            return state
+
+    # Step A.5: Creating a task is Maya's own job, whatever the task is about. "Create a task to check GPU temperature" used to be taken for a
+    # GPU hardware request further down and answered with a health audit instead of creating the task.
+    if current_agent == "maya" and TASK_REQUEST.search(user_input):
+        state["intent"] = "MAYA_DIRECT"
+        state["target_agent"] = "maya"
+        state["current_agent"] = "maya"
+        state["recommended_agents"] = []
+        return state
 
     # Step B.0: Affirmative Confirmation of Pending Specialist Handoff ("Yeah", "Yes", "Sure", "Go ahead", "OK")
     pending = global_session_manager.get_pending_handoff(session_id)
@@ -507,7 +517,11 @@ async def intent_classifier_node(state: AgenticState) -> AgenticState:
 
     # Creating a task is Maya's own job (her task_dispatcher tool). Without this the hybrid router keyword-matches the task's
     # subject ("audit the login flow") and recommends an unrelated specialist instead of creating the task.
-    if current_agent == "maya" and TASK_REQUEST.search(p_lower):
+    # Likewise a request one of her own tools answers outright ("how healthy is the system" -> her health audit, "do you remember..." -> her memory)
+    # is hers to do: recommending Atlas for it left the user with a question instead of the readings.
+    from backend.app.tools.registry import triggered_tools as _own_tool_triggers
+    maya_tools = (registry.get_agent_definition("maya") or {}).get("tools") or []
+    if current_agent == "maya" and (TASK_REQUEST.search(p_lower) or _own_tool_triggers(user_input, maya_tools)):
         state["intent"] = "MAYA_DIRECT"
         state["target_agent"] = "maya"
         state["current_agent"] = "maya"
@@ -672,6 +686,16 @@ async def subagent_tool_classifier_node(state: AgenticState) -> AgenticState:
         state["sub_intent"] = "GENERAL_MAYA_CONVERSATION"
         state["selected_tools"] = []
         state["tool_execution_plan"] = "Conversational response using Maya central companion knowledge and conversation history."
+
+    # A request to create a task is a task, whatever words its description contains. The GPU rules below would otherwise read
+    # "Create a task to check GPU temperature" as a hardware query and run a health audit instead of creating the task.
+    # (checked on what the user actually typed: by this point the pipeline may have rewritten it to "Check GPU temperature")
+    if target_agent == "maya" and intent == "MAYA_DIRECT" and TASK_REQUEST.search(state.get("raw_user_input") or effective_task) \
+            and "task_dispatcher" in ((global_agent_registry.get_agent_definition("maya") or {}).get("tools") or []):
+        state["sub_intent"] = "TASK_CREATION"
+        state["selected_tools"] = ["task_dispatcher"]
+        state["tool_execution_plan"] = "Create the task with the task dispatcher; the rest of the sentence is the task's description."
+        return state
 
     if intent == "AGENT_IDENTITY":
         state["sub_intent"] = "AGENT_IDENTITY"
@@ -999,7 +1023,7 @@ async def concise_formatter_node(state: AgenticState) -> AgenticState:
     # Compare what the reply says with what the tools actually did, and correct it if they disagree.
     from backend.app.agents.reply_guard import apply_honesty_notes
     definition = global_agent_registry.get_agent_definition(target_agent) or {}
-    state["agent_response"] = apply_honesty_notes(state["agent_response"], state.get("tool_outputs"), bool(definition.get("tools")))
+    state["agent_response"] = apply_honesty_notes(state["agent_response"], state.get("tool_outputs"), bool(definition.get("tools")), definition.get("tools") or [])
     return state
 
 async def auditor_node(state: AgenticState) -> AgenticState:

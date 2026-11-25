@@ -16,7 +16,8 @@ export function TaskCard({ task, onDelete }) {
     }
   };
 
-  const assignedInitial = (task.assigned_to || 'M').slice(0, 1).toUpperCase();
+  // A task nobody owns says so; it used to read "Maya Orchestrator", which looked like Maya was working on it.
+  const assignedInitial = task.assigned_to ? task.assigned_to.slice(0, 1).toUpperCase() : '?';
 
   return (
     <div className={`task-item-card ${isRunning ? 'running' : ''} ${isCompleted ? 'completed' : ''}`}>
@@ -31,7 +32,7 @@ export function TaskCard({ task, onDelete }) {
               <span>ID: <code className="task-id-code">{taskId}</code></span>
               <span className="task-assigned-tag">
                 <span className="specialist-avatar-mini">{assignedInitial}</span>
-                <span>{task.assigned_to || 'Maya Orchestrator'}</span>
+                <span>{task.assigned_to || 'Unassigned'}</span>
               </span>
             </div>
           </div>

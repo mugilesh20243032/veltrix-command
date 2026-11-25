@@ -139,10 +139,18 @@ assert len(TOOLS) == len(_SPECS), "duplicate tool name in registry"
 _COMPILED: Dict[str, List["re.Pattern[str]"]] = {s.name: [re.compile(p, re.I) for p in s.triggers] for s in _SPECS}
 
 
+_SECOND_REQUEST = re.compile(r"\b(?:and|then|also|plus)\s+(?:also\s+|then\s+)?(?:tell|show|give|check|read|what|how|run)\b", re.I)
+
+
 def triggered_tools(message: str, available: Sequence[str]) -> List[str]:
     """Tools (among `available`) that the message unambiguously asks for, in the agent's own order."""
     text = message or ""
-    return [name for name in available if any(rx.search(text) for rx in _COMPILED.get(name, ()))]
+    chosen = [name for name in available if any(rx.search(text) for rx in _COMPILED.get(name, ()))]
+    # "Create a task to monitor system health every night" describes a task; the words after "task to" are its description, not a
+    # request to read the machine now. Only an explicit second request ("... and tell me the system health") keeps the other tools.
+    if "task_dispatcher" in chosen and len(chosen) > 1 and not _SECOND_REQUEST.search(text):
+        return ["task_dispatcher"]
+    return chosen
 
 
 def selector_description(name: str) -> str:

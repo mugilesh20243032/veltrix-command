@@ -25,6 +25,9 @@ os.environ["DATABASE_URL"] = _TEST_DB
 os.environ["AUTH_MODE"] = "off"
 os.environ["ALLOW_REGISTRATION"] = "true"
 os.environ["OWNER_EMAILS"] = ""
+# Many tests run the whole pipeline without a reachable model and rely on the client's canned stand-in replies. Allow that here only;
+# production says plainly when the model did not answer (tests/test_atlas_honesty.py switches it off to prove it).
+os.environ["ALLOW_CANNED_LLM_FALLBACK"] = "true"
 
 # Tools write real files (documents, audio, MIDI, SVG) and read the workspace. Tests must never touch the developer's own
 # ./documents and ./workspace folders, so point both at a throw-away directory before any `backend` import.
