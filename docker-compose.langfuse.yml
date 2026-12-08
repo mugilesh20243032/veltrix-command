@@ -7,7 +7,7 @@ services:
     restart: always
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ***REMOVED***
+      POSTGRES_PASSWORD: ${LANGFUSE_DB_PASSWORD:?set LANGFUSE_DB_PASSWORD in .env}
       POSTGRES_DB: postgres
       TZ: UTC
       PGTZ: UTC
@@ -26,12 +26,12 @@ services:
     container_name: langfuse_redis
     restart: always
     command: >
-      --requirepass ***REMOVED***
+      --requirepass ${LANGFUSE_REDIS_PASSWORD:?set LANGFUSE_REDIS_PASSWORD in .env}
       --maxmemory-policy noeviction
     volumes:
       - langfuse_redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "***REMOVED***", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${LANGFUSE_REDIS_PASSWORD:?set LANGFUSE_REDIS_PASSWORD in .env}", "ping"]
       interval: 3s
       timeout: 10s
       retries: 10
@@ -46,7 +46,7 @@ services:
     command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" --console-address ":9001" /data'
     environment:
       MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: ***REMOVED***
+      MINIO_ROOT_PASSWORD: ${LANGFUSE_MINIO_PASSWORD:?set LANGFUSE_MINIO_PASSWORD in .env}
     ports:
       - "127.0.0.1:9090:9000"
       - "127.0.0.1:9091:9001"
@@ -67,7 +67,7 @@ services:
     environment:
       CLICKHOUSE_DB: default
       CLICKHOUSE_USER: clickhouse
-      CLICKHOUSE_PASSWORD: ***REMOVED***
+      CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD:?set LANGFUSE_CLICKHOUSE_PASSWORD in .env}
     volumes:
       - langfuse_clickhouse_data:/var/lib/clickhouse
       - langfuse_clickhouse_logs:/var/log/clickhouse-server
@@ -98,35 +98,35 @@ services:
       - "127.0.0.1:3031:3030"
     environment:
       NEXTAUTH_URL: "http://localhost:3001"
-      DATABASE_URL: "postgresql://postgres:***REMOVED***@langfuse-postgres:5432/postgres"
-      SALT: "***REMOVED***"
-      ENCRYPTION_KEY: "***REMOVED***"
+      DATABASE_URL: "postgresql://postgres:${LANGFUSE_DB_PASSWORD:?set LANGFUSE_DB_PASSWORD in .env}@langfuse-postgres:5432/postgres"
+      SALT: "${LANGFUSE_SALT:?set LANGFUSE_SALT in .env}"
+      ENCRYPTION_KEY: "${LANGFUSE_ENCRYPTION_KEY:?set LANGFUSE_ENCRYPTION_KEY in .env}"
       TELEMETRY_ENABLED: "true"
       LANGFUSE_ENABLE_EXPERIMENTAL_FEATURES: "false"
       CLICKHOUSE_MIGRATION_URL: "clickhouse://langfuse-clickhouse:9000"
       CLICKHOUSE_URL: "http://langfuse-clickhouse:8123"
       CLICKHOUSE_USER: "clickhouse"
-      CLICKHOUSE_PASSWORD: "***REMOVED***"
+      CLICKHOUSE_PASSWORD: "${LANGFUSE_CLICKHOUSE_PASSWORD:?set LANGFUSE_CLICKHOUSE_PASSWORD in .env}"
       CLICKHOUSE_CLUSTER_ENABLED: "false"
       CLICKHOUSE_CLUSTER_NAME: "default"
       LANGFUSE_S3_EVENT_UPLOAD_BUCKET: "langfuse"
       LANGFUSE_S3_EVENT_UPLOAD_REGION: "auto"
       LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: "minioadmin"
-      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: "***REMOVED***"
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: "${LANGFUSE_MINIO_PASSWORD:?set LANGFUSE_MINIO_PASSWORD in .env}"
       LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: "http://langfuse-minio:9000"
       LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
       LANGFUSE_S3_EVENT_UPLOAD_PREFIX: "events/"
       LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: "langfuse"
       LANGFUSE_S3_MEDIA_UPLOAD_REGION: "auto"
       LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: "minioadmin"
-      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: "***REMOVED***"
+      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: "${LANGFUSE_MINIO_PASSWORD:?set LANGFUSE_MINIO_PASSWORD in .env}"
       LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: "http://langfuse-minio:9000"
       LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
       LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: "media/"
       LANGFUSE_OBSERVATION_FIELD_OVERFLOW_ENABLED: "false"
       REDIS_HOST: "langfuse-redis"
       REDIS_PORT: "6379"
-      REDIS_AUTH: "***REMOVED***"
+      REDIS_AUTH: "${LANGFUSE_REDIS_PASSWORD:?set LANGFUSE_REDIS_PASSWORD in .env}"
       LANGFUSE_MIGRATION_V4_NATIVE_OTEL_BEHAVIOUR: "direct"
       LANGFUSE_MIGRATION_V4_WRITE_MODE: "dual"
 
@@ -147,28 +147,28 @@ services:
       - "3001:3000"
     environment:
       NEXTAUTH_URL: "http://localhost:3001"
-      NEXTAUTH_SECRET: "***REMOVED***"
-      DATABASE_URL: "postgresql://postgres:***REMOVED***@langfuse-postgres:5432/postgres"
-      SALT: "***REMOVED***"
-      ENCRYPTION_KEY: "***REMOVED***"
+      NEXTAUTH_SECRET: "${LANGFUSE_NEXTAUTH_SECRET:?set LANGFUSE_NEXTAUTH_SECRET in .env}"
+      DATABASE_URL: "postgresql://postgres:${LANGFUSE_DB_PASSWORD:?set LANGFUSE_DB_PASSWORD in .env}@langfuse-postgres:5432/postgres"
+      SALT: "${LANGFUSE_SALT:?set LANGFUSE_SALT in .env}"
+      ENCRYPTION_KEY: "${LANGFUSE_ENCRYPTION_KEY:?set LANGFUSE_ENCRYPTION_KEY in .env}"
       TELEMETRY_ENABLED: "true"
       CLICKHOUSE_MIGRATION_URL: "clickhouse://langfuse-clickhouse:9000"
       CLICKHOUSE_URL: "http://langfuse-clickhouse:8123"
       CLICKHOUSE_USER: "clickhouse"
-      CLICKHOUSE_PASSWORD: "***REMOVED***"
+      CLICKHOUSE_PASSWORD: "${LANGFUSE_CLICKHOUSE_PASSWORD:?set LANGFUSE_CLICKHOUSE_PASSWORD in .env}"
       CLICKHOUSE_CLUSTER_ENABLED: "false"
       CLICKHOUSE_CLUSTER_NAME: "default"
       LANGFUSE_S3_EVENT_UPLOAD_BUCKET: "langfuse"
       LANGFUSE_S3_EVENT_UPLOAD_REGION: "auto"
       LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: "minioadmin"
-      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: "***REMOVED***"
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: "${LANGFUSE_MINIO_PASSWORD:?set LANGFUSE_MINIO_PASSWORD in .env}"
       LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: "http://langfuse-minio:9000"
       LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
       LANGFUSE_S3_EVENT_UPLOAD_PREFIX: "events/"
       LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: "langfuse"
       LANGFUSE_S3_MEDIA_UPLOAD_REGION: "auto"
       LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: "minioadmin"
-      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: "***REMOVED***"
+      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: "${LANGFUSE_MINIO_PASSWORD:?set LANGFUSE_MINIO_PASSWORD in .env}"
       LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: "http://localhost:9090"
       LANGFUSE_S3_MEDIA_UPLOAD_INTERNAL_ENDPOINT: "http://langfuse-minio:9000"
       LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
@@ -176,7 +176,7 @@ services:
       LANGFUSE_OBSERVATION_FIELD_OVERFLOW_ENABLED: "false"
       REDIS_HOST: "langfuse-redis"
       REDIS_PORT: "6379"
-      REDIS_AUTH: "***REMOVED***"
+      REDIS_AUTH: "${LANGFUSE_REDIS_PASSWORD:?set LANGFUSE_REDIS_PASSWORD in .env}"
       LANGFUSE_MIGRATION_V4_NATIVE_OTEL_BEHAVIOUR: "direct"
       LANGFUSE_MIGRATION_V4_WRITE_MODE: "dual"
       # Auto-provisioning initial user, organization, project, and credentials
