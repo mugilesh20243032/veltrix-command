@@ -5,6 +5,7 @@ import { AgentInspector } from './AgentInspector';
 import { AgentGraph } from '../cyber/AgentGraph';
 import { EmptyState } from '../common';
 import { agentKey } from '../../utils/agentKey';
+import { byLevelDesc } from '../../utils/agentLevel';
 
 export function AgentNetwork({
   agents = [],
@@ -109,7 +110,7 @@ export function AgentNetwork({
         />
       ) : (
         <div className={viewMode === 'list' ? 'agent-cards-list-view' : 'agent-cards-grid'}>
-          {filteredAgents.map(agent => {
+          {byLevelDesc(filteredAgents).map(agent => {
             const isConnected = (connectedAgent || '').toLowerCase() === agentKey(agent);
             return (
               <AgentCard 

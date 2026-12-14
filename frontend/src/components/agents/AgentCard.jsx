@@ -1,6 +1,7 @@
 import React from 'react';
 import { agentKey } from '../../utils/agentKey';
 import { AgentAvatar } from '../cyber/AgentAvatar';
+import { agentLevel } from '../../utils/agentLevel';
 
 export function AgentCard({ 
   agent, 
@@ -9,8 +10,7 @@ export function AgentCard({
   onInspect,
   viewMode = 'grid'
 }) {
-  const capCount = (agent.capabilities || []).length;
-  const level = agent.tier ? `Lv${agent.tier}` : `Lv${Math.min(4, Math.max(1, Math.floor((capCount + 2) / 1.5)))}`;
+  const level = `Lv${agentLevel(agent)}`;
 
   if (viewMode === 'list') {
     return (
