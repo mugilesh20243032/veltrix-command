@@ -96,3 +96,19 @@ describe('REST client', () => {
     expect(getToken()).toBe('good');
   });
 });
+
+describe('agent display names for speech', () => {
+  it('speaks the agent name, not the routing key', async () => {
+    const { setCatalog, displayNameFor } = await import('./catalogStore');
+    setCatalog({ agents: [{ key: 'echo', name: 'Ethan' }, { key: 'dev', name: 'Devon' }, { key: 'story', name: 'Stella' }] });
+    expect(displayNameFor('echo')).toBe('Ethan');
+    expect(displayNameFor('DEV')).toBe('Devon');
+    expect(displayNameFor('story')).toBe('Stella');
+  });
+  it('falls back to a capitalised key (never all capitals, which speech spells out)', async () => {
+    const { setCatalog, displayNameFor } = await import('./catalogStore');
+    setCatalog(null);
+    expect(displayNameFor('tara')).toBe('Tara');
+    expect(displayNameFor('')).toBe('Maya');
+  });
+});

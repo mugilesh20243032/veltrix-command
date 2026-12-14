@@ -27,9 +27,10 @@ export function HandoffOverlay({ connectedAgent = 'maya', agents = [], handoff =
   const show = useCallback((from, toKey) => {
     if (level === 'off') return;
     const agent = agents.find((a) => agentKey(a) === toKey) || {};
+    const fromAgent = agents.find((a) => agentKey(a) === from);
     setShown({
       key: `${from}->${toKey}-${Date.now()}`,
-      from: (from || 'maya').toUpperCase(),
+      from: ((fromAgent && fromAgent.name) || from || 'maya').toUpperCase(),
       name: (agent.name || toKey || 'maya').toUpperCase(),
       role: agent.role || '',
       dept: agent.department || '',

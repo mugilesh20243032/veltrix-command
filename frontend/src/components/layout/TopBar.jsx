@@ -2,6 +2,7 @@ import React from 'react';
 import { Breadcrumbs } from './Breadcrumbs';
 import { useFx } from '../../fx/FxContext';
 import { UserChip } from '../auth/AuthGate';
+import { displayNameFor } from '../../services/catalogStore';
 
 export function TopBar({
   activeTab,
@@ -72,7 +73,7 @@ export function TopBar({
           title="Click to view all registered agents"
         >
           <div className="active-agent-dot"></div>
-          <span>Connected: {(connectedAgent || 'maya').toUpperCase()}</span>
+          <span>Connected: {displayNameFor(connectedAgent || 'maya')}</span>
         </div>
 
         <button 

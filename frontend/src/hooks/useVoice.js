@@ -2,7 +2,7 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { api, API_BASE } from '../services/api';
 import { WS_BASE } from '../services/websocket';
 import { authHeaders, withToken } from '../services/config';
-import { browserVoiceFor } from '../services/catalogStore';
+import { browserVoiceFor, displayNameFor } from '../services/catalogStore';
 
 export function cleanTextForSpeech(text) {
   if (!text) return '';
@@ -916,7 +916,7 @@ export function useVoice({ hasGpu = false, onAfterProcess } = {}) {
       if (handoffRes && handoffRes.message) {
         setMessages(prev => [
           ...prev,
-          { role: 'system', text: `Handoff: Connected to Agent ${key.toUpperCase()}` },
+          { role: 'system', text: `Handoff: Connected to ${displayNameFor(key)}` },
           { role: 'assistant', text: handoffRes.message, speaker: handoffRes.speaker || key }
         ]);
         speakText(handoffRes.message, key);
@@ -930,8 +930,10 @@ export function useVoice({ hasGpu = false, onAfterProcess } = {}) {
     api.setConnectedAgent(sessionId, key).catch((err) => {
       console.warn('[useVoice] Failed to sync connected agent to backend:', err);
     });
-    const greeting = `Connected to ${key.toUpperCase()}. How can I assist you?`;
-    setMessages(prev => [...prev, { role: 'system', text: `Handoff: Connected to Agent ${key.toUpperCase()}` }]);
+    // the name, never the routing key: "Connected to DEV" was spelled out and "echo" was read as Echo instead of Ethan
+    const name = displayNameFor(key);
+    const greeting = `Hi, I'm ${name}. How can I help you?`;
+    setMessages(prev => [...prev, { role: 'system', text: `Handoff: Connected to ${name}` }]);
     speakText(greeting, key);
   }, [sessionId, speakText]);
 
