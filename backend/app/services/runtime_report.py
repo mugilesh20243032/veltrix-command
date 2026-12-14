@@ -11,7 +11,7 @@ from sqlalchemy import func, text
 from sqlmodel import Session, select
 
 from backend.app.config import settings
-from backend.app.models.entities import AgentMemory, KnowledgeItem
+from backend.app.models.entities import PLATFORM_OWNER, AgentMemory, KnowledgeItem
 
 logger = logging.getLogger(__name__)
 
@@ -91,7 +91,7 @@ def build_memory_stats(session: Session, user_id: Optional[str] = None) -> Dict[
         indexed = session.exec(
             select(func.count()).select_from(AgentMemory).where(AgentMemory.vector_id.is_not(None), *mine)
         ).one()
-    visible = [KnowledgeItem.user_id.in_({user_id, "local"})] if user_id is not None else []
+    visible = [KnowledgeItem.user_id.in_({user_id, PLATFORM_OWNER})] if user_id is not None else []
     knowledge = session.exec(select(func.count()).select_from(KnowledgeItem).where(*visible)).one()
     recent = session.exec(select(AgentMemory).where(*mine).order_by(AgentMemory.created_at.desc()).limit(5)).all()
     return {

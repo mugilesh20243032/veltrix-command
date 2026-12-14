@@ -334,16 +334,59 @@ def test_the_telemetry_stream_shares_other_peoples_activity_with_nobody_but_the_
 # ── shared stores that used to mix everyone's text together ──────────────────────────────────────────────────
 
 def test_knowledge_items_are_private_to_their_author_but_platform_items_are_shared(api, alice, bob):
-    from backend.app.models.entities import KnowledgeItem
+    from backend.app.models.entities import PLATFORM_OWNER, KnowledgeItem
     with Session(api.engine) as s:
         s.add(KnowledgeItem(title="Alice note", claim="c", content="Alice confidential pricing strategy", user_id=alice["id"]))
         s.add(KnowledgeItem(title="Bob note", claim="c", content="Bob confidential hiring strategy", user_id=bob["id"]))
-        s.add(KnowledgeItem(title="Public fact", claim="c", content="Public strategy reference from the platform", user_id="local"))
+        s.add(KnowledgeItem(title="Public fact", claim="c", content="Public strategy reference from the platform", user_id=PLATFORM_OWNER))
         s.commit()
     seen = lambda who: sorted(i["title"] for i in api.get("/api/knowledge", params={"q": "strategy"}, headers=who["headers"]).json()["items"])  # noqa: E731
     assert seen(alice) == ["Alice note", "Public fact"]
     assert seen(bob) == ["Bob note", "Public fact"]
     assert api.get("/api/insights/memory", headers=alice["headers"]).json()["knowledge_items"] == 2
+
+
+def test_the_local_owners_searches_are_not_shown_to_accounts(api, alice):
+    """Seen live: a brand-new account's Memory Vault listed "Quick Search: Can you tell me whether I can run my model
+    locally", a web search the owner ran before accounts existed (stored as "local", which was treated as shared)."""
+    from backend.app.models.entities import KnowledgeItem
+    with Session(api.engine) as s:
+        s.add(KnowledgeItem(title="Quick Search: Can you tell me whether I can run my model locally", claim="c",
+                            content="To determine if you can run your model locally ...", source="Web Search", user_id="local"))
+        s.commit()
+    items = api.get("/api/knowledge", params={"q": ""}, headers=alice["headers"]).json()["items"]
+    assert not any("run my model locally" in i["title"] for i in items)
+    assert api.get("/api/insights/memory", headers=alice["headers"]).json()["knowledge_items"] == 0
+
+
+def test_the_local_owner_still_sees_their_own_and_the_platforms_knowledge(api):
+    from backend.app.knowledge.manager import global_knowledge_manager
+    from backend.app.models.entities import PLATFORM_OWNER, KnowledgeItem
+    marker = "zqx-local-owner-note"
+    with Session(api.engine) as s:
+        s.add(KnowledgeItem(title="mine", claim="c", content=f"{marker} local", user_id="local"))
+        s.add(KnowledgeItem(title="platform", claim="c", content=f"{marker} platform", user_id=PLATFORM_OWNER))
+        s.add(KnowledgeItem(title="someone else", claim="c", content=f"{marker} other", user_id="user-zzz"))
+        s.commit()
+        titles = sorted(i.title for i in global_knowledge_manager.query_knowledge(s, marker, user_id="local", limit=10))
+    assert titles == ["mine", "platform"]
+
+
+def test_old_background_routine_knowledge_moves_to_the_platform_and_searches_stay_private(tmp_path):
+    from sqlalchemy import create_engine, text
+
+    from backend.app.models.schema_upgrade import separate_platform_knowledge
+    eng = create_engine(f"sqlite:///{tmp_path / 'k.db'}")
+    with eng.begin() as c:
+        c.execute(text("CREATE TABLE knowledge_items (id INTEGER PRIMARY KEY, source VARCHAR, user_id VARCHAR)"))
+        c.execute(text("INSERT INTO knowledge_items (source, user_id) VALUES ('Background routine (tool-backed)', 'local'), "
+                       "('Web Search', 'local'), ('Background routine (tool-backed)', 'user-a')"))
+    assert separate_platform_knowledge(eng) == 1
+    assert separate_platform_knowledge(eng) == 0                                  # runs once in effect
+    with eng.begin() as c:
+        rows = c.execute(text("SELECT source, user_id FROM knowledge_items ORDER BY id")).all()
+    assert rows == [("Background routine (tool-backed)", "platform"), ("Web Search", "local"),
+                    ("Background routine (tool-backed)", "user-a")]
 
 
 @pytest.mark.asyncio

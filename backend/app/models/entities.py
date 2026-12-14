@@ -165,7 +165,10 @@ class KnowledgeItem(SQLModel, table=True):
     originating_agent: str = Field(default="aria", index=True)
     provenance_metadata: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     vector_id: Optional[str] = Field(default=None)
-    user_id: str = Field(default="local", index=True)  # who wrote it; "local" items are the platform's and visible to everyone
+    user_id: str = Field(default="local", index=True)  # who wrote it; only PLATFORM_OWNER ("platform") items are shared
+
+PLATFORM_OWNER = "platform"   # knowledge the platform itself produces (background routines); every account may read it.
+# "local" is NOT shared: it is the single-user owner (AUTH_MODE=off), whose searches hold their private questions.
 
 class KnowledgeGraphEdge(SQLModel, table=True):
     __tablename__ = "knowledge_graph_edges"

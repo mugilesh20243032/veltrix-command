@@ -86,6 +86,7 @@ class BackgroundSchedulerEngine:
                         )
                         if source_url:                 # knowledge needs a source a reader can open
                             from backend.app.knowledge.manager import global_knowledge_manager
+                            from backend.app.models.entities import PLATFORM_OWNER
                             global_knowledge_manager.add_knowledge_item(
                                 session=session,
                                 title=f"Background routine [{agent_key.upper()}]: {prompt[:40]}",
@@ -96,7 +97,7 @@ class BackgroundSchedulerEngine:
                                 source="Background routine (tool-backed)",
                                 source_url=source_url,
                                 originating_agent=agent_key,
-                                user_id="local",
+                                user_id=PLATFORM_OWNER,       # the platform's own routine: shared with every account
                             )
 
                 # Emit real-time event so UI displays live activity stream

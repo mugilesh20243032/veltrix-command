@@ -30,4 +30,17 @@ def upgrade_schema(engine) -> list:
             conn.execute(text(f"CREATE INDEX IF NOT EXISTS ix_{table}_user_id ON {table} (user_id)"))
         changed.append(table)
         logger.info("Schema upgrade: added %s.user_id (existing rows belong to '%s').", table, OWNER_DEFAULT)
+    if "knowledge_items" in existing:
+        separate_platform_knowledge(engine)
     return changed
+
+
+def separate_platform_knowledge(engine) -> int:
+    """Background routines used to write their knowledge as "local", which was then shown to every account. They now
+    write as the platform owner; move the old ones over once. Everything else "local" stays the local owner's, private."""
+    with engine.begin() as conn:
+        moved = conn.execute(text("UPDATE knowledge_items SET user_id = 'platform' WHERE user_id = 'local' "
+                                  "AND source = 'Background routine (tool-backed)'")).rowcount
+    if moved:
+        logger.info("Schema upgrade: %s background-routine knowledge items now belong to the platform.", moved)
+    return moved or 0

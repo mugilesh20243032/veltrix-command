@@ -3,7 +3,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import List, Dict, Any, Optional
 from sqlmodel import Session, select
-from backend.app.models.entities import KnowledgeItem, utc_now
+from backend.app.models.entities import KnowledgeItem, utc_now, PLATFORM_OWNER
 
 logger = logging.getLogger(__name__)
 
@@ -78,8 +78,10 @@ class KnowledgeManager:
         user_id: Optional[str] = None
     ) -> List[KnowledgeItem]:
         """Queries stored knowledge items, ranking by confidence and freshness. A user sees their own items and the platform's
-        ("local"), never another user's: what people write or research can contain their private questions."""
-        statement = select(KnowledgeItem).where(KnowledgeItem.user_id.in_({self.acting_user(user_id), "local"}))
+        (PLATFORM_OWNER), never another user's, and never the local owner's: "local" is the single-user owner, and its web
+        searches hold that person's private questions (seen: a new account was shown "Can you tell me whether I can run my
+        model locally" from the owner's searches before accounts existed)."""
+        statement = select(KnowledgeItem).where(KnowledgeItem.user_id.in_({self.acting_user(user_id), PLATFORM_OWNER}))
         if category:
             statement = statement.where(KnowledgeItem.category == category)
         
