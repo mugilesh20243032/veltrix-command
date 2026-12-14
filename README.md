@@ -8,6 +8,20 @@ It runs entirely on free, open-source components on your own machine, with a loc
 
 ---
 
+## Screenshots
+
+Captured from the current build (December 2026) on an RTX 3050 laptop with the local model, using a fresh demo account.
+
+**Maya routes a question to a specialist, who answers from a real tool.** "Check GPU status": Maya suggests Byte, you accept the hand-off, and Byte's figures come from the GPU telemetry tool it ran (*used 1 tool*); the pipeline on the right shows each stage as it happens.
+
+![Hand-off from Maya to Byte, answered from the GPU telemetry tool](docs/screenshots/handoff-and-tool-answer.png)
+
+| Command center | Agent network (38 specialists, 8 departments) |
+|---|---|
+| ![Command center](docs/screenshots/command-center.png) | ![Agent network](docs/screenshots/agent-network.png) |
+| **Hardware telemetry** (live VRAM, RAM, CPU, temperature, services) | **Sign in** (User and Admin tabs, per-user isolation) |
+| ![Hardware telemetry](docs/screenshots/hardware-telemetry.png) | ![Sign in](docs/screenshots/sign-in.png) |
+
 ## What it does
 
 - **Chat and voice** with Maya, who answers directly, creates tasks, reads system health, and recommends or hands you to a specialist (you accept the hand-off; nobody is connected without saying yes).
